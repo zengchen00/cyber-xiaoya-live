@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import pathlib
 
 import httpx
@@ -34,6 +35,16 @@ def configure(vidu_conf: dict) -> None:
     _client = None
 
 
+def effective_key() -> str:
+    """key 解析: config vidu.api_key → key_env 指定环境变量 → VIDU_API_KEY。
+    约定 key 不写进配置文件, 只放环境变量(2026-12)。"""
+    k = str(CONF.get("api_key") or "").strip()
+    if k:
+        return k
+    name = str(CONF.get("key_env") or "").strip() or "VIDU_API_KEY"
+    return (os.environ.get(name) or "").strip()
+
+
 def _http() -> httpx.AsyncClient:
     global _client
     if _client is None:
@@ -42,7 +53,10 @@ def _http() -> httpx.AsyncClient:
 
 
 def _headers() -> dict:
-    return {"Authorization": f"Token {CONF['api_key']}", "Content-Type": "application/json"}
+    key = effective_key()
+    if not key:
+        raise RuntimeError("Vidu key 未配置: 环境变量 VIDU_API_KEY(或 vidu.key_env 指定变量)")
+    return {"Authorization": f"Token {key}", "Content-Type": "application/json"}
 
 
 def _url(path: str) -> str:

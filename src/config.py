@@ -129,7 +129,13 @@ def public() -> dict:
         vidu["api_key_set"] = True
         del vidu["api_key"]
     else:
-        vidu["api_key_set"] = False
+        # key 约定放环境变量(VIDU_API_KEY 或 key_env 指定), config 不存明文
+        _name = str(vidu.get("key_env") or "").strip() or "VIDU_API_KEY"
+        _envk = (os.environ.get(_name) or "").strip()
+        vidu["api_key_set"] = bool(_envk)
+        if _envk:
+            vidu["api_key_masked"] = mask(_envk)
+            vidu["api_key_source"] = f"env:{_name}"
     if vidu.get("api_keys") is not None:          # 备用 key 列表绝不回传明文
         vidu["api_keys_count"] = len(vidu["api_keys"])
         del vidu["api_keys"]
@@ -147,4 +153,15 @@ def public() -> dict:
         del trtc["secret_key"]
     else:
         trtc["secret_key_set"] = False
+    llm = conf.get("llm") or {}
+    if llm.get("api_key"):
+        llm["api_key_masked"] = mask(llm["api_key"])
+        llm["api_key_set"] = True
+        del llm["api_key"]
+    tts = conf.get("tts") or {}
+    for _f in ("sf_api_key", "bailian_api_key"):
+        if tts.get(_f):
+            tts[_f + "_masked"] = mask(tts[_f])
+            tts[_f + "_set"] = True
+            del tts[_f]
     return conf

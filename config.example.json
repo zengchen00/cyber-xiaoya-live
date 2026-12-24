@@ -1,8 +1,10 @@
 {
   "_说明": "复制成 config.json 后填入你自己的密钥。config.json 已在 .gitignore 里，不会被提交。",
   "vidu": {
-    "api_key": "vda_<在这里填你的Vidu密钥>",
-    "api_keys": []
+    "_key说明": "key 推荐放环境变量 VIDU_API_KEY(或 key_env 指定变量名), 不写进文件; api_key/api_keys 仅供舞台页临时多 key 切换",
+    "api_key": "",
+    "api_keys": [],
+    "key_env": ""
   },
   "_形象说明": "avatar_id 与 image_uri 二选一, 引擎里 image_uri 优先。avatar_id 要自己传图创建(舞台页 ⚙ 设置 → 资产库), 平台没有公共默认形象; image_uri 可填公网图片地址或 ssupload 短链",
   "avatar": {
@@ -20,21 +22,30 @@
     }
   },
   "llm": {
-    "provider": "deepseek",
-    "model": "deepseek-flash",
-    "base_url": "https://api.deepseek.com",
-    "key_file": "key.txt",
+    "provider": "bailian",
+    "model": "qwen-flash",
+    "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "key_file": "",
+    "_key_env说明": "key 存在别的环境变量名下时指定它(如 ANTHROPIC_API_KEY); 留空按 DASHSCOPE_API_KEY/BAILIAN_API_KEY/DEEPSEEK_API_KEY 顺序读",
+    "key_env": "",
+    "thinking": "disabled",
     "system_prompt": "你是小雅，二十出头的女孩，说话自然口语化，回应简短。",
     "history_turns": 15,
     "max_tokens": 600,
     "fallback_models": [
-      "deepseek-v4-pro"
+      "qwen-plus"
     ]
   },
   "tts": {
-    "_provider说明": "留空/omnivoice = WSL2+GPU 的 OmniVoice；say = macOS 自带 say（离线但机械）；edge = 微软在线（免费，自然度上限低）；siliconflow = CosyVoice2（最自然，可克隆音色，按量付费，需在 cloud.siliconflow.cn 申请 sk- 开头的 key 填 sf_api_key）",
-    "provider": "",
-    "voice": "",
+    "_provider说明": "bailian = 阿里百炼 Qwen-TTS（云端 HTTP，无需 GPU，本仓库默认）；留空/omnivoice = WSL2+GPU 的 OmniVoice（可克隆音色）；say = macOS 自带 say（离线但机械）；edge = 微软在线（免费，自然度上限低）；siliconflow = CosyVoice2（最自然，可克隆音色，按量付费，需在 cloud.siliconflow.cn 申请 sk- 开头的 key 填 sf_api_key）",
+    "provider": "bailian",
+    "voice": "bl_cherry",
+    "_bailian说明": "key 填 tts.bailian_api_key 或 bailian_key_env 指定的环境变量(默认 DASHSCOPE_API_KEY)；音色预设 bl_cherry/bl_serena/bl_chelsie/bl_ethan，自定义音色直接填 bailian_voice",
+    "bailian_api_key": "",
+    "bailian_key_env": "",
+    "bailian_model": "qwen3-tts-flash",
+    "bailian_voice": "Cherry",
+    "bailian_language": "Chinese",
     "say_voice": "Tingting",
     "edge_voice": "zh-CN-XiaoxiaoNeural",
     "edge_rate": "+0%",

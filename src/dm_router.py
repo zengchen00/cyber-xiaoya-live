@@ -663,24 +663,18 @@ class DanmakuRouter:
             llm = appconf.load().get("llm") or {}
         except Exception:
             pass
-        key = ""
-        kf = (llm.get("key_file") or "").strip()
-        if kf:
-            try:
-                key = pathlib.Path(kf).read_text(encoding="utf-8").strip()
-            except Exception:
-                key = ""
-        key = key or (llm.get("api_key") or "") or (__import__("os").environ.get("DEEPSEEK_API_KEY") or "")
+        from .llm import resolve_key, default_base, default_model, thinking_extra
+        key = resolve_key(llm)
         if not key:
             print("[dmcmd] T2 跳过: 无 LLM key", flush=True)
             return None
-        base = (llm.get("base_url") or "https://api.deepseek.com").rstrip("/")
+        base = (llm.get("base_url") or default_base(llm)).rstrip("/")
         body = {
-            "model": llm.get("model") or "deepseek-chat",
+            "model": llm.get("model") or default_model(llm),
             "messages": [{"role": "system", "content": self._compiler_prompt()},
                          {"role": "user", "content": (content or "")[:200]}],
             "stream": False, "temperature": 0.2, "max_tokens": 200,
-            "thinking": {"type": "disabled"},
+            **thinking_extra(llm, False),
         }
         async with self._t2_sem:
             async with httpx.AsyncClient(verify=_VERIFY, timeout=httpx.Timeout(25.0)) as cli:

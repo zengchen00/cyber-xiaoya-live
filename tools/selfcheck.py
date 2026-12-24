@@ -45,7 +45,11 @@ def t_config():
     c = appconf.load()
     check("config.json 可读且是 dict", isinstance(c, dict))
     v = c.get("vidu") or {}
-    check("vidu.api_key 已填", str(v.get("api_key", "")).startswith("vda_"))
+    import os
+    _vname = str(v.get("key_env") or "").strip() or "VIDU_API_KEY"
+    check("vidu key 已配置(config 或环境变量)",
+          str(v.get("api_key", "")).startswith("vda_")
+          or str(os.environ.get(_vname, "")).startswith("vda_"))
     check("vidu.host 已填", bool(v.get("host")))
     check("创建端点 = /live/s_avatar/component",
           (v.get("create_path") or "") == "/live/s_avatar/component")

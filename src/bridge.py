@@ -140,9 +140,9 @@ OMNI_WSL_DISTRO = "Ubuntu-22.04"
 def _health_cfg() -> dict:
     tts_conf = appconf.load().get("tts") or {}
     c = (tts_conf.get("health") or {})
-    # 本机 TTS(say/edge/mlx)没有"引擎进程"可重启, 看门狗对它们无意义 → 直接停用
-    native = str(tts_conf.get("provider") or "").strip().lower() in (
-        "say", "macos", "edge", "edge-tts", "mlx", "mlx-audio")
+    # 本机 TTS(say/edge/mlx)与云端 TTS(siliconflow/bailian)没有"引擎进程"可重启,
+    # 看门狗对它们无意义 → 直接停用(2026-12 补上云端 provider, 原来漏了 siliconflow)
+    native = tts_provider(tts_conf) in ("say", "edge", "mlx", "siliconflow", "bailian")
     return {
         "enabled": bool(c.get("enabled", True)) and not native,
         "check_sec": int(c.get("check_sec", 60) or 60),
@@ -849,7 +849,8 @@ async def settings_post(body: dict):
     # provider 换了(omnivoice ↔ say) → 换一个 TTS 实例, 否则要重启桥才生效
     if getattr(engine.tts, "provider", "omnivoice") != tts_provider(c):
         engine.tts = build_tts(c)
-    else:
+    elif tts_provider(c) == "omnivoice":
+        # 只有 omnivoice 的基址跟 omnivoice_base; 云端 provider 的 cfg_base 不能被空值覆盖
         engine.tts.cfg_base = (c.get("omnivoice_base") or "").rstrip("/")
     return {"ok": True, "settings": appconf.public()}
 
@@ -1460,14 +1461,22 @@ def _key_name(key: str) -> str:
 def _vidu_keys() -> list[str]:
     vidu = appconf.load().get("vidu") or {}
     keys = [k for k in (vidu.get("api_keys") or []) if isinstance(k, str) and k]
-    active = vidu.get("api_key") or ""
+    active = vidu.get("api_key") or _env_vidu_key()
     if active and active not in keys:
         keys.insert(0, active)               # 当前生效的 key 永远在列表里
     return keys
 
 
+def _env_vidu_key() -> str:
+    """环境变量里的 Vidu key(约定不写进 config, 2026-12)。"""
+    import os
+    vidu = appconf.load().get("vidu") or {}
+    name = str(vidu.get("key_env") or "").strip() or "VIDU_API_KEY"
+    return (os.environ.get(name) or "").strip()
+
+
 def _keys_view() -> dict:
-    active = (appconf.load().get("vidu") or {}).get("api_key") or ""
+    active = (appconf.load().get("vidu") or {}).get("api_key") or _env_vidu_key()
     masked = (active[:6] + "…" + active[-4:]) if len(active) > 12 else active
     return {"active": _key_name(active), "active_masked": masked,
             "keys": [_key_name(k) for k in _vidu_keys()]}
@@ -1509,12 +1518,18 @@ async def vidu_keys_post(body: ViduKeyBody):
         target = next((k for k in _vidu_keys() if _key_name(k) == body.name), "")
         if not target:
             raise err(404, "备用列表里没有这个 key")
-        appconf.patch({"vidu": {"api_key": target}})
+        if target == _env_vidu_key() and target != ((appconf.load().get("vidu") or {}).get("api_key") or ""):
+            # 切到环境变量 key = 清掉 config 明文, 回落环境变量(绝不把 env key 写进文件)
+            appconf.patch({"vidu": {"api_key": ""}})
+        else:
+            appconf.patch({"vidu": {"api_key": target}})
         return {"ok": True, **_keys_view()}
     if body.action == "delete":
         active = (appconf.load().get("vidu") or {}).get("api_key") or ""
         if body.name == _key_name(active):
             raise err(400, "不能删除当前生效的 key, 先切到别的")
+        if not active and body.name == _key_name(_env_vidu_key()):
+            raise err(400, "环境变量里的 key 不能在这里删除, 请改环境变量本身")
         appconf.patch({"vidu": {"api_keys": [k for k in _vidu_keys()
                                              if _key_name(k) != body.name]}})
         return {"ok": True, **_keys_view()}

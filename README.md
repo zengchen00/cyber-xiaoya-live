@@ -66,16 +66,16 @@
 ```
 浏览器「舞台页」 ──文字──▶ 本地桥(FastAPI :8795) ──type9──▶ Vidu 云端
      ▲                        │
-     │                   LLM 流式 → 分句 → TTS(本机) → PCM 流
+     │                   LLM 流式 → 分句 → TTS(本机/云端) → PCM 流
      │                        │
      └── WebRTC 订阅画面 ◀── Vidu 渲染口型+动作 ──▶ RTC 频道
 ```
 
 - **Vidu 只负责"变成画面"**：给文字/音频，它渲染口型、表情、动作并推流
-- **其余全在本机**：LLM 思考、TTS 发声、弹幕处理、点播、录播下载
+- **LLM/TTS 走云 API**：默认百炼（Qwen LLM + Qwen-TTS），也可换 DeepSeek / 本机 OmniVoice 等；弹幕处理、点播、录播下载在本机
 - 舞台页是本地网页（`http://127.0.0.1:8795/stage`），你在浏览器里操作，不需要公网
 
-**为什么这么设计**：不用买云端 ASR/LLM/TTS 套餐，成本只剩 Vidu 的渲染费；音色、人设、歌单全在你自己手里。
+**为什么这么设计**：LLM/TTS 按量付云 API（一场直播几毛到几元），不用养本地 GPU；想克隆音色再切回本机 OmniVoice；人设、歌单全在你自己手里。
 
 ---
 
@@ -84,7 +84,8 @@
 ### 2.1 Vidu 账号、形象、动作库
 
 1. 注册 <https://platform.vidu.cn>，充值（按 1 积分/秒计费，余额 <45 积分开不了场）
-2. 在「API Key」页面生成 `vda_xxx`，按第 3 节填入 `vidu.api_key`，再按第 4 节启动桥并打开舞台页。
+2. 在「API Key」页面生成 `vda_xxx`，设环境变量 `VIDU_API_KEY`（推荐：key 不写进任何文件）；
+   也可填进 `config.json → vidu.api_key`。再按第 4 节启动桥并打开舞台页。
 3. 在舞台页打开 **⚙ 设置 → 资产库（形象）→「⬆ 传图建形象」**，上传一张不超过 20 MB 的单人正脸图。等资产处理成功后点「启用」，舞台页会把该资产的 ID 写入 `avatar.avatar_id`。之后再点「开始连线」。
 4. （可选）建一个**动作库**，往里加动作，记下 **library_id**；不建就填 `0` 用平台默认库。
 
@@ -92,8 +93,14 @@
 
 ### 2.2 LLM API Key
 
-默认用 DeepSeek（`https://api.deepseek.com`，模型 `deepseek-flash`）。
-把 key 存成一个文本文件，路径填进 `config.json → llm.key_file`；也可以直接用环境变量 `DEEPSEEK_API_KEY`。
+默认用阿里百炼（DashScope OpenAI 兼容模式 `https://dashscope.aliyuncs.com/compatible-mode/v1`，
+模型 `qwen-flash`，失败自动换 `qwen-plus`）。在百炼控制台拿 `sk-` key：
+
+- 推荐设环境变量 `DASHSCOPE_API_KEY`；
+- key 存在别的变量名下时，在 `config.json → llm.key_env` 指定该变量名；
+- 也可以把 key 存成文本文件，路径填进 `llm.key_file`。
+
+换回 DeepSeek 只改 `llm.provider / base_url / model`（key 走 `DEEPSEEK_API_KEY`）。
 
 ### 2.3 本机环境
 
@@ -116,7 +123,10 @@ ffmpeg -version
 > 用 `README-MAC.md` 里的方案（`say` / `edge-tts` / `mlx` / `siliconflow` 四选一，`tts.provider` 热切换）。
 
 
-项目**只认 OmniVoice**（`tts.engine = "omnivoice"`），因为要支持"克隆音色 + 直播中热切音色"。
+`tts.provider` 多方案热切：**bailian（本仓库默认，阿里百炼 Qwen-TTS，云端 HTTP、无需 GPU）**、
+omnivoice（本机 WSL2，支持克隆音色）、edge（微软在线免费）、siliconflow（CosyVoice2）、say/mlx（macOS）。
+直播中热切音色所有 provider 都支持。不折腾本地 GPU 就用 bailian（key 与 LLM 共用百炼 key，见 `tts.bailian_key_env`）；
+需要克隆音色再按下面方案 A 搭 OmniVoice。
 
 #### 方案 A：OmniVoice + WSL2（推荐，作者本机就是这样跑的）
 
@@ -252,12 +262,12 @@ copy config.example.json config.json
 
 | 字段 | 填什么 |
 |---|---|
-| `vidu.api_key` | 你的 `vda_...` |
+| `vidu.api_key` | 你的 `vda_...`；**推荐留空**，改设环境变量 `VIDU_API_KEY` |
 | `avatar.avatar_id` | 从舞台页资产库启用时自动填写。已有直播形象资产也可以手动填写 ID |
 | `avatar.image_uri` | 可选，填公网图片地址直接连线。和 `avatar.avatar_id` 二选一 |
 | `action.library_id` | 动作库 ID；不建就填 `"0"` |
 | `rtc.mode` | `managed`（平台托管，推荐）或 `customer`（自备 RTC，要填 `rtc.artc.*`） |
-| `llm.key_file` | 存 key 的文本文件路径 |
+| `llm.key_file` / `llm.key_env` | 存 key 的文本文件路径，或 key 所在环境变量名（默认读 `DASHSCOPE_API_KEY`） |
 | `llm.system_prompt` | **你自己的人设**（模板里是示例，务必改） |
 | `tts.omnivoice_base` | OmniVoice 地址，默认 `http://127.0.0.1:9877` |
 | `tts.voices_dir` | 音色目录 |

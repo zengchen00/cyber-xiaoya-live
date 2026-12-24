@@ -1,9 +1,12 @@
 """LLM 客户端(OpenAI 兼容 /chat/completions, 流式) + 增量分句器。
 
-默认指向 DeepSeek 官方(api.deepseek.com + deepseek-chat); base_url / model / key_file
-全部在 config.json 里, 以后换 API 只改配置不改代码。key 解析顺序:
-  1. llm.key_file 指向的文本文件(如 E:\\deepseek-works\\vidu-dh\\deepseek-key.txt)
-  2. 环境变量 DEEPSEEK_API_KEY
+支持 DeepSeek 官方与阿里百炼(DashScope OpenAI 兼容模式, 2026-12 切换);
+base_url / model / key_file 全部在 config.json 里, 换 API 只改配置不改代码。
+key 解析顺序(resolve_key, 全项目共用):
+  1. llm.key_file 指向的文本文件
+  2. llm.api_key(配置内联)
+  3. llm.key_env 指定的环境变量名(如 key 存在别的变量名下)
+  4. 环境变量 DASHSCOPE_API_KEY / BAILIAN_API_KEY / DEEPSEEK_API_KEY
 流式输出边到边分句: 每凑齐一句就交出去合成, 首字延迟 ≈ LLM 首句时间 + 一次 TTS。
 """
 from __future__ import annotations
@@ -25,6 +28,60 @@ except Exception:
 
 _THINK_RE = re.compile(r"<think>.*?</think>", re.S | re.I)
 _MD_NOISE_RE = re.compile(r"[*_#`>\[\]~|]")
+
+DASHSCOPE_BASE = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+_BAILIAN_PROVIDERS = {"bailian", "dashscope", "aliyun", "qwen", "modelstudio", "model-studio"}
+
+
+def is_dashscope(c: dict) -> bool:
+    """配置是否指向百炼 DashScope(provider 名或 base_url 含 dashscope)。"""
+    c = c or {}
+    if str(c.get("provider") or "").strip().lower() in _BAILIAN_PROVIDERS:
+        return True
+    return "dashscope" in str(c.get("base_url") or "").lower()
+
+
+def resolve_key(c: dict) -> str:
+    """统一 key 解析: key_file → api_key → key_env 指定变量 → 百炼/DeepSeek 环境变量。"""
+    c = c or {}
+    kf = (c.get("key_file") or "").strip()
+    if kf:
+        try:
+            k = pathlib.Path(kf).read_text(encoding="utf-8").strip()
+            if k:
+                return k
+        except Exception:
+            pass
+    k = (c.get("api_key") or "").strip()
+    if k:
+        return k
+    names: list[str] = []
+    ke = c.get("key_env")
+    if isinstance(ke, str) and ke.strip():
+        names.append(ke.strip())
+    elif isinstance(ke, (list, tuple)):
+        names.extend(str(x).strip() for x in ke if str(x).strip())
+    names += ["DASHSCOPE_API_KEY", "BAILIAN_API_KEY", "DEEPSEEK_API_KEY"]
+    for n in names:
+        v = (os.environ.get(n) or "").strip()
+        if v:
+            return v
+    return ""
+
+
+def default_base(c: dict) -> str:
+    return DASHSCOPE_BASE if is_dashscope(c) else "https://api.deepseek.com"
+
+
+def default_model(c: dict) -> str:
+    return "qwen-flash" if is_dashscope(c) else "deepseek-chat"
+
+
+def thinking_extra(c: dict, enabled: bool = False) -> dict:
+    """思考模式开关: DeepSeek 用 thinking.type; 百炼 Qwen 用 enable_thinking。"""
+    if is_dashscope(c):
+        return {"enable_thinking": bool(enabled)}
+    return {"thinking": {"type": "enabled" if enabled else "disabled"}}
 
 # 强停顿(必须分句)与弱停顿(句子够长时才分)
 STRONG_ENDS = "。！？!?；;"   # 2026-10-29: 不再把换行当句末(模型排版换行会切在句子中间)
@@ -153,16 +210,7 @@ class LLMClient:
         return self._conf_get() or {}
 
     def api_key(self) -> str:
-        c = self.conf()
-        kf = (c.get("key_file") or "").strip()
-        if kf:
-            try:
-                k = pathlib.Path(kf).read_text(encoding="utf-8").strip()
-                if k:
-                    return k
-            except Exception:
-                pass
-        return (os.environ.get("DEEPSEEK_API_KEY") or "").strip()
+        return resolve_key(self.conf())
 
     def system_prompt(self) -> str:
         """人设优先级: config.llm.persona 指向的 personas/<id>.json > llm.system_prompt。
@@ -190,10 +238,11 @@ class LLMClient:
         c = self.conf()
         key = self.api_key()
         if not key:
-            raise RuntimeError(f"LLM key 未找到(key_file={c.get('key_file')!r} 且无 DEEPSEEK_API_KEY)")
-        base = (c.get("base_url") or "https://api.deepseek.com").rstrip("/")
+            raise RuntimeError(f"LLM key 未找到(key_file={c.get('key_file')!r} key_env={c.get('key_env')!r} "
+                               "且无 DASHSCOPE_API_KEY/BAILIAN_API_KEY/DEEPSEEK_API_KEY)")
+        base = (c.get("base_url") or default_base(c)).rstrip("/")
         body = {
-            "model": c.get("model") or "deepseek-chat",
+            "model": c.get("model") or default_model(c),
             "messages": self._messages(user_text),
             "stream": True,
             "temperature": float(c.get("temperature", 0.7)),
@@ -203,8 +252,11 @@ class LLMClient:
         }
         # 思考模式开关(2026-10-10): 官方新模型(deepseek-flash)默认开思考且 effort=high,
         # 思维链会把小 max_tokens 吃光返回空 content → 弹幕短回复必须显式 disabled。
+        # 2026-12: 百炼 Qwen 的思考开关是 enable_thinking, 不是 thinking.type。
         _think = (c.get("thinking") or "").strip().lower()
-        if _think in ("enabled", "disabled"):
+        if is_dashscope(c):
+            body["enable_thinking"] = (_think == "enabled")
+        elif _think in ("enabled", "disabled"):
             body["thinking"] = {"type": _think}
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
         url = base + "/chat/completions"
@@ -215,8 +267,9 @@ class LLMClient:
         # 线上真实故障: DeepSeek 间歇性 503 "Service is too busy" / 读超时,
         # 原来一次失败就整条回复丢掉 → 观众看到的是"她卡住不说话了"。
         # 现在: 同一模型重试 2 次 → 再按 llm.fallback_models 换模型 → 都失败才抛。
-        _primary = body.get("model") or "deepseek-chat"
-        _fb = [m for m in ((c.get("fallback_models") or ["deepseek-v4-pro"])) if m and m != _primary]
+        _primary = body.get("model") or default_model(c)
+        _fb_default = ["qwen-plus"] if is_dashscope(c) else ["deepseek-v4-pro"]
+        _fb = [m for m in ((c.get("fallback_models") or _fb_default)) if m and m != _primary]
         _models = [_primary] + _fb
         _retry_codes = {429, 500, 502, 503, 504}
         _last_err: Exception | None = None

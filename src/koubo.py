@@ -220,21 +220,13 @@ async def _do_tts(seg: dict) -> dict:
     return take
 
 
-# ── DeepSeek 动作指令 ────────────────────────────────────────────────────────
+# ── LLM 动作指令(DeepSeek / 百炼 通用) ────────────────────────────────────────
 async def _gen_action(text: str) -> str:
+    from . import llm as llmmod
     c = (appconf.load().get("llm") or {})
-    key = ""
-    kf = (c.get("key_file") or "").strip()
-    if kf:
-        try:
-            key = pathlib.Path(kf).read_text(encoding="utf-8").strip()
-        except Exception:
-            key = ""
+    key = llmmod.resolve_key(c)
     if not key:
-        import os
-        key = (os.environ.get("DEEPSEEK_API_KEY") or "").strip()
-    if not key:
-        raise RuntimeError("DeepSeek key 找不到")
+        raise RuntimeError("LLM key 找不到(key_file/key_env/DASHSCOPE_API_KEY)")
     prompt = (
         "你是数字人动作导演。下面是一句口播台词，请设计一条动作指令（20~40 字）。\n"
         "要求：只描述表情、视线、手势、身体姿态；与台词内容自然匹配；幅度克制，"
@@ -242,18 +234,18 @@ async def _gen_action(text: str) -> str:
         f"台词：{text}"
     )
     body = {
-        "model": c.get("model") or "deepseek-chat",
+        "model": c.get("model") or llmmod.default_model(c),
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.8,
         "max_tokens": 120,
-        "thinking": {"type": "disabled"},
+        **llmmod.thinking_extra(c, False),
     }
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-    url = (c.get("base_url") or "https://api.deepseek.com").rstrip("/") + "/chat/completions"
+    url = (c.get("base_url") or llmmod.default_base(c)).rstrip("/") + "/chat/completions"
     async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=120.0)) as cli:
         r = await cli.post(url, headers=headers, json=body)
         if r.status_code >= 400:
-            raise RuntimeError(f"DeepSeek {r.status_code}: {r.text[:300]}")
+            raise RuntimeError(f"LLM {r.status_code}: {r.text[:300]}")
         data = r.json()
     msg = (data.get("choices") or [{}])[0].get("message") or {}
     out = (msg.get("content") or "").strip()
@@ -624,7 +616,6 @@ async def kb_audio(name: str):
     if not p.is_file():
         raise HTTPException(404, "not found")
     return FileResponse(p, media_type="audio/wav")
-
 
 
 

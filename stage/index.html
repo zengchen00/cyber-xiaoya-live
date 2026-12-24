@@ -731,7 +731,7 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
     <div class="sect"><h3>LLM（OpenAI 兼容 · 默认 DeepSeek）</h3>
       <div class="row"><label>base_url</label><input type="text" id="s_llm_base"></div>
       <div class="row"><label>model</label><input type="text" id="s_llm_model"></div>
-      <div class="row"><label>key 文件</label><input type="text" id="s_llm_keyfile" placeholder="留空 = 环境变量 DEEPSEEK_API_KEY"></div>
+      <div class="row"><label>key 文件</label><input type="text" id="s_llm_keyfile" placeholder="留空 = 环境变量 DASHSCOPE_API_KEY（或 llm.key_env 指定的变量）"></div>
       <div class="row"><label>temperature</label><input type="number" id="s_llm_temp" step="0.1" min="0" max="2">
         <label>max_tokens</label><input type="number" id="s_llm_maxtok" min="50" step="50"></div>
       <div class="row"><label>人设 system<span id="llmSysHint" style="color:var(--dim);font-weight:400"></span></label></div>

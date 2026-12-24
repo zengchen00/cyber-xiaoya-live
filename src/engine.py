@@ -2858,16 +2858,10 @@ class Engine:
             llm = appconf.load().get("llm") or {}
         except Exception:                                        # noqa: BLE001
             llm = {}
-        key = (llm.get("api_key") or "") or (os.environ.get("DEEPSEEK_API_KEY") or "")
-        kf = (llm.get("key_file") or "").strip()
-        if kf:
-            try:
-                key = key or pathlib.Path(kf).read_text(encoding="utf-8").strip()
-            except Exception:                                    # noqa: BLE001
-                pass
+        key = llmmod.resolve_key(llm)
         if not key:
             return ""
-        base = (llm.get("base_url") or "https://api.deepseek.com").rstrip("/")
+        base = (llm.get("base_url") or llmmod.default_base(llm)).rstrip("/")
         # ⚠ 2026-10-20 实测修正: 原来这里把 batch 前 8 个**全列**给模型 → 模型就把 7 个名字全念了,
         #   「点名 ≤4」根本没生效。现在只列 shown 里的名字, 其余只报人数。
         want = set(shown)
@@ -2907,11 +2901,11 @@ class Engine:
                  "「李四王五都送了？谢谢谢谢，今天人手一颗心啊。」")
         user = ("本次礼物：\n" + "\n".join(lines) +
                 ("\n\n最近说过的感谢（换个说法，别重复）：\n" + "\n".join(recent) if recent else ""))
-        body = {"model": llm.get("model") or "deepseek-flash",
+        body = {"model": llm.get("model") or llmmod.default_model(llm),
                 "messages": [{"role": "system", "content": sys_p},
                              {"role": "user", "content": user}],
                 "stream": False, "temperature": 0.9, "max_tokens": 160,
-                "thinking": {"type": "disabled"}}
+                **llmmod.thinking_extra(llm, False)}
         t0 = time.monotonic()
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as cli:

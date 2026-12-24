@@ -13,6 +13,7 @@ SAY_ALIASES = {"say", "macos", "macos-say", "mac", "darwin"}
 EDGE_ALIASES = {"edge", "edge-tts", "edgetts"}
 SF_ALIASES = {"siliconflow", "cosyvoice", "sf", "silicon-flow"}
 MLX_ALIASES = {"mlx", "mlx-audio", "mlxaudio", "omnivoice-mlx"}
+BAILIAN_ALIASES = {"bailian", "dashscope", "aliyun", "qwen-tts", "qwen3-tts", "modelstudio"}
 
 
 def provider_name(cfg: dict) -> str:
@@ -25,6 +26,8 @@ def provider_name(cfg: dict) -> str:
         return "siliconflow"
     if p in MLX_ALIASES:
         return "mlx"
+    if p in BAILIAN_ALIASES:
+        return "bailian"
     return "omnivoice"
 
 
@@ -44,6 +47,9 @@ def build(cfg: dict):
     elif name == "mlx":
         from .mlx import MlxTTS
         tts = MlxTTS(cfg)
+    elif name == "bailian":
+        from .bailian import BailianTTS
+        tts = BailianTTS(cfg)
     else:
         from .omnivoice import OmniVoiceTTS
         tts = OmniVoiceTTS(cfg.get("omnivoice_base") or "",
@@ -89,6 +95,17 @@ def voices(cfg: dict) -> dict:
         from .mlx import BUILTIN_VOICES, scan_voices
         out = {k: dict(v) for k, v in BUILTIN_VOICES.items()}   # 默认音色(无参考音频)始终可选
         out.update(scan_voices(cfg.get("voices_dir") or ""))
+        return out
+    if name == "bailian":
+        from .bailian import BUILTIN_VOICES, scan_voices
+        found = scan_voices(cfg.get("voices_dir") or "")
+        if found:
+            return found
+        out = {k: dict(v) for k, v in BUILTIN_VOICES.items()}
+        default = str(cfg.get("bailian_voice") or "")
+        if default and default not in {v["voice"] for v in out.values()}:
+            out["default"] = {"name": "default", "label": default, "kind": "bailian",
+                              "voice": default}
         return out
     from .omnivoice import scan_voices
     return scan_voices(cfg.get("voices_dir") or "")
