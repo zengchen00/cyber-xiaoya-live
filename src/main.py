@@ -10,6 +10,18 @@ import threading
 import time
 import webbrowser
 
+# 支持在 IDE 里直接右键 Run src/main.py(脚本模式没有包上下文, 相对导入会炸)。
+# 这里补上 sys.path / __package__ / 工作目录, 行为对齐 启动-组件版DEV.cmd。
+# 以 python -m src.main 运行时 __package__ == "src", 此分支自动跳过。
+if __package__ in (None, ""):
+    import os
+    import pathlib
+    import sys
+    _ROOT = pathlib.Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(_ROOT))
+    __package__ = "src"
+    os.chdir(_ROOT)
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Vidu S2 组件版数字人 · 桥")
@@ -38,6 +50,9 @@ def main() -> int:
         print(f"  TTS    : MLX OmniVoice(本机 Apple Silicon)  音色={tts_conf.get('voice') or 'mlx_default'}")
     elif _prov in ("siliconflow", "cosyvoice", "sf"):
         print(f"  TTS    : siliconflow(CosyVoice2)  音色={tts_conf.get('voice') or tts_conf.get('sf_voice') or 'bella'}")
+    elif _prov in ("bailian", "dashscope", "aliyun", "qwen-tts", "qwen3-tts", "modelstudio"):
+        print(f"  TTS    : bailian({tts_conf.get('bailian_model') or 'qwen3-tts-flash'})  "
+              f"音色={tts_conf.get('voice') or tts_conf.get('bailian_voice') or 'Cherry'}")
     else:
         print(f"  TTS    : {tts_conf.get('omnivoice_base')}  音色={tts_conf.get('voice')}")
     print()
