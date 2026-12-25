@@ -1,6 +1,7 @@
 /* ══ 底栏输入区: 聊天(经 LLM) / 直发指令(不经 LLM) / 打断 ══
    partial: bottombar.html · CSS: css/layout.css
-   API: POST /api/chat {content} → engine.chat: LLM → TTS → 喂流(自动打断上一轮)
+   API: POST /api/chat {content} → engine.chat: LLM → TTS → 喂流
+        (优先级: 歌曲 > 打字聊天 > 弹幕 —— 歌在播排队等歌, 弹幕在播则抢占)
         POST /api/cmd {text, silent} → engine.cmd: type9 直发 Vidu, 她默默做动作
         POST /api/interrupt → type7 打断当前播报
    sendCmdText / markChipBusy / flashChip 同时被 cmds.js / koubo.js / random.js 复用。 */
@@ -18,7 +19,8 @@ export async function sendCmdText(t, silent){
   try{
     const r = await api("/api/cmd", {method:"POST", body:JSON.stringify({text:t, silent:!!silent})});
     /* 2026-10-16: 动作指令最小间隔(song_action_gap_s 唱歌中 / action_gap_s 其余)。
-       间隔内的点击会被"最新优先"合并 → 返回 "sent"(真发出) / "deferred"(被合并到最新一条)。
+       2026-10-19 起保序队列: 间隔内的点击按优先级入队顺序补发(队满丢最不重要),
+       返回 "sent"(真发出) / "deferred"(已排队, 不是丢了)。
        2026-10-17: silent=true(随机表演) → 桥侧不写字幕流/不亮特效/不计 Top10。 */
     return (r && r.deferred) ? "deferred" : "sent";
   }

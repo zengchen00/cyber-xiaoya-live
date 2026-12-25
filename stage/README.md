@@ -2,8 +2,10 @@
 
 > 本文档对应拆分后的 `stage/` 目录：`index.html` 只留骨架，样式在 `css/`（16 个），
 > 结构片段在 `partials/`（23 个，含抽屉 12 个分区），功能在 `js/`（26 个 ES 模块）。
-> 后端是 `src/bridge.py`（FastAPI，默认 `127.0.0.1:8795`，见 `src/main.py:1`）。
-> 文中 `js/xxx.js:NN` 指前端函数起始行，`src/xxx.py:NN` 指后端路由装饰器/函数行（均已核对）。
+> 后端是 `src/bridge.py`（FastAPI 装配，默认 `127.0.0.1:8795`，见 `src/main.py:1`）；
+> 路由在 `src/api/`，引擎在 `src/engine/`（按领域拆分，规范见 `docs/CODE_STYLE.md`）。
+> 文中 `js/xxx.js:NN` 指前端函数起始行；`src/xxx.py:NN` 为旧单文件布局的行号
+> （2026-12-25 后端拆分后不再精确，请按函数名定位）。
 > 旧单文件版备份在 `stage/index.html.bak`（3683 行），差异见第 7 章。
 
 ---

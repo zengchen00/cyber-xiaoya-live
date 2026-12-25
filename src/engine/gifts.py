@@ -227,13 +227,13 @@ class GiftMixin:
         """一次**无状态**调用(不写主对话 history, 不建新会话): 礼包清单 → 一句感谢。
         失败/超时/空文本 → 返回 "" (调用方用模板兜底)。"""
         try:
-            llm = appconf.load().get("llm") or {}
+            llm_config = appconf.load().get("llm") or {}
         except Exception:                                        # noqa: BLE001
-            llm = {}
-        key = llmmod.resolve_key(llm)
+            llm_config = {}
+        key = llmmod.resolve_key(llm_config)
         if not key:
             return ""
-        base = (llm.get("base_url") or llmmod.default_base(llm)).rstrip("/")
+        base = (llm_config.get("base_url") or llmmod.default_base(llm_config)).rstrip("/")
         # ⚠ 2026-10-20 实测修正: 原来这里把 batch 前 8 个**全列**给模型 → 模型就把 7 个名字全念了,
         #   「点名 ≤4」根本没生效。现在只列 shown 里的名字, 其余只报人数。
         want = set(shown)
@@ -273,11 +273,11 @@ class GiftMixin:
                  "「李四王五都送了？谢谢谢谢，今天人手一颗心啊。」")
         user = ("本次礼物：\n" + "\n".join(lines) +
                 ("\n\n最近说过的感谢（换个说法，别重复）：\n" + "\n".join(recent) if recent else ""))
-        body = {"model": llm.get("model") or llmmod.default_model(llm),
+        body = {"model": llm_config.get("model") or llmmod.default_model(llm_config),
                 "messages": [{"role": "system", "content": sys_p},
                              {"role": "user", "content": user}],
                 "stream": False, "temperature": 0.9, "max_tokens": 160,
-                **llmmod.thinking_extra(llm, False)}
+                **llmmod.thinking_extra(llm_config, False)}
         t0 = time.monotonic()
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as cli:
