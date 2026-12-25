@@ -9,8 +9,8 @@ import asyncio
 import time
 
 
-from .. import config as appconf
-from .. import llm as llmmod
+from .. import config
+from .. import llm
 
 
 
@@ -25,7 +25,7 @@ class IdleChatMixin:
         await asyncio.sleep(5)                      # 刚开播别急着自言自语
         while self.phase == "live":
             try:
-                conf = appconf.load().get("session") or {}
+                conf = config.load().get("session") or {}
                 gap = int(conf.get("idle_chat_seconds", 30) or 0)
                 if gap <= 0:
                     await asyncio.sleep(15)
@@ -37,7 +37,7 @@ class IdleChatMixin:
                     continue
                 if self._song_playing or self._chat_busy:
                     continue
-                if self._dan_buf or self._dan_vipq or self._gift_buf:
+                if self._danmaku_buf or self._danmaku_vipq or self._gift_buf:
                     continue
                 if self._gift_task and not self._gift_task.done():
                     continue
@@ -84,7 +84,7 @@ class IdleChatMixin:
             sents = await asyncio.wait_for(self._llm_collect(prompt, record=False), timeout=25)
         except Exception:                            # noqa: BLE001
             return
-        limit = int((appconf.load().get("session") or {}).get("idle_max_chars", 110) or 110)
+        limit = int((config.load().get("session") or {}).get("idle_max_chars", 110) or 110)
         picked: list[str] = []
         total = 0
         for piece in sents:
@@ -98,24 +98,24 @@ class IdleChatMixin:
         if not picked:
             return
         mm, fm = self._merge_chars()
-        blocks = llmmod.merge_for_tts(picked, mm, fm) or picked
+        blocks = llm.merge_for_tts(picked, min_chars=mm, first_min=fm) or picked
         if not await self._own_audio(preempt=False, wait_only=True):
             return
         evt = asyncio.Event()
-        self._cur_evt = evt
+        self._current_event = evt
         self._speak_seq += 1
 
         async def _synth(seg: str) -> bytes:
             try:
                 return await self.tts.synth_pcm(seg, self._voice_preset())
             except Exception as e:                   # noqa: BLE001
-                self.tr_add("sys", f"空闲搭话 TTS 失败: {str(e)[:120]}")
+                self.transcript_add("sys", f"空闲搭话 TTS 失败: {str(e)[:120]}")
                 return b""
 
         nxt: asyncio.Future | None = asyncio.ensure_future(_synth(blocks[0]))
         try:
             for i, seg in enumerate(blocks):
-                if evt.is_set() or self.phase != "live" or self.sig is None:
+                if evt.is_set() or self.phase != "live" or self.signaling is None:
                     return
                 pcm = await nxt
                 nxt = (asyncio.ensure_future(_synth(blocks[i + 1]))
@@ -123,7 +123,7 @@ class IdleChatMixin:
                 if not pcm or evt.is_set():
                     return
                 self.speaking_text = seg
-                self.tr_add("dh", seg)
+                self.transcript_add("dh", seg)
                 print(f"[idle] 安静 {int(quiet_s)}s → 搭话({i + 1}/{len(blocks)}): {seg[:26]}", flush=True)
                 await self._out_text(seg, "空闲搭话")
                 self._idle_recent.append(seg)
@@ -133,6 +133,6 @@ class IdleChatMixin:
         finally:
             if nxt is not None and not nxt.done():
                 nxt.cancel()
-            if self._cur_evt is evt:
-                self._cur_evt = None
+            if self._current_event is evt:
+                self._current_event = None
             self._release_audio()

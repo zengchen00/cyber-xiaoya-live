@@ -70,7 +70,7 @@ async def main() -> int:
     except Exception:                                        # noqa: BLE001
         pass
     from src.engine import Engine
-    eng = Engine()
+    engine = Engine()
 
     evs = load_real_gifts()
     wins = split_windows(evs)
@@ -103,31 +103,31 @@ async def main() -> int:
         # 复现桥侧组装: 名字缩写 + 人数/超限
         names: list[str] = []
         for e in payload:
-            nm = eng._short_nick(e["nick"])
+            nm = engine._short_nick(e["nick"])
             if nm and nm not in names:
                 names.append(nm)
         shown = names[:4]
         extra = max(0, len(names) - len(shown))
         print(f"\n【{title}】礼包 {len(payload)} 条 / {len(names)} 人")
         for e in payload[:8]:
-            print(f"   · {eng._short_nick(e['nick'])} 送了 {eng._gift_phrase(e['item'], e['num'])}")
+            print(f"   · {engine._short_nick(e['nick'])} 送了 {engine._gift_phrase(e['item'], e['num'])}")
         if extra:
             print(f"   · 另有 {extra} 位朋友（不说名字）")
-        line = await eng._gift_llm(payload, shown, extra) or eng._gift_fallback(payload, shown, extra)
+        line = await engine._gift_llm(payload, shown, extra) or engine._gift_fallback(payload, shown, extra)
         print(f"   → 模型输出：{line}")
-        eng._gift_recent.append(line)
+        engine._gift_recent.append(line)
 
     print("\n" + "=" * 78)
     print("【⑦ 防重复：同一礼包连说 3 次】")
     payload = [{"nick": "阿糖不甜", "item": "小星星", "num": 1, "value": 1},
                {"nick": "张三", "item": "花", "num": 2, "value": 2}]
-    names = [eng._short_nick(e["nick"]) for e in payload]
+    names = [engine._short_nick(e["nick"]) for e in payload]
     for i in range(3):
-        line = await eng._gift_llm(payload, names[:4], 0) or "(空)"
+        line = await engine._gift_llm(payload, names[:4], 0) or "(空)"
         print(f"   第{i + 1}次：{line}")
-        eng._gift_recent.append(line)
+        engine._gift_recent.append(line)
     print("\n【最近话术缓存】")
-    for r in eng._gift_recent:
+    for r in engine._gift_recent:
         print("   · " + r)
     return 0
 

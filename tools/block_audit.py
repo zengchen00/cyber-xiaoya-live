@@ -88,7 +88,7 @@ def main() -> int:
             fire += 1
         elif r.looks_like_cmd(content):
             silent += 1
-        elif any(w in content for w in r._fw()) or dm_router.SHELL_RE.search(content):
+        elif any(w in content for w in r._prefilter_words()) or dm_router.SHELL_RE.search(content):
             need_t2 += 1
 
     print(f"\n[黑名单体检] 时间窗 = 最近 {args.minutes} 分钟（{ts2dt(lines[-1][0]):%H:%M} 往前推）")

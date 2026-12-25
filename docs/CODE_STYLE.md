@@ -79,20 +79,32 @@
 
 ## 8. 重命名清单（历史简写 → 目标名）
 
+2026-12-25 已全量迁移完毕（1089 处替换，离线测试与路由表/OpenAPI 验证不变）。
+
 | 旧 | 新 | 状态 |
 |---|---|---|
-| `Engine.tr_add` | `Engine.transcript_add`（内部逐步改 `self.transcript.add`） | 待迁移 |
-| `Engine.sig` | `Engine.signaling` | 待迁移 |
-| `Engine._dan_*` | `Engine._danmaku_*` | 待迁移 |
-| `Engine._act_*` | `Engine._action_*` | 待迁移 |
-| `Engine._choreo_*` | `Engine._choreography_*` | 待迁移 |
+| `Engine.tr_add` / `tr_total` | `transcript_add` / `transcript_total`（代理 `TranscriptLog`） | ✅ |
+| `Engine.sig` | `Engine.signaling`（session 局部变量 `connection`，rtc_tokens 局部 `signature`） | ✅ |
+| `Engine._dan_*` | `Engine._danmaku_*` | ✅ |
+| `Engine._act_*` / `act_interrupt` | `Engine._action_*` / `action_interrupt` | ✅ |
+| `Engine._choreo_*` | `Engine._choreography_*` | ✅ |
+| `_cur_evt` / `_rec_task` | `_current_event` / `_recording_task` | ✅ |
 | `Engine._vip_*` 方法 | `VipRegistry`（`self.vip.*`） | ✅ 已抽 service |
 | `_blocked_cmd/_block_words` | `ActionBlocklist.blocked/words` | ✅ 已抽 service |
-| `appconf` / `llmmod` / `vu` / `engmod` / `eng` | `config` / `llm` / `vidu_client` / `engine_module` / `engine` | 待迁移 |
-| `_ns` / `_ts` | `nonce_suffix` / `log_timestamp` | 待迁移 |
+| `appconf` / `llmmod` / `vu` / `engmod` / `eng` | `config` / `llm` / `vidu_client` / `engine_module` / `engine` | ✅ |
+| `_ns` / `_ts` / `json_trunc` | `nonce_suffix` / `log_timestamp` / `json_truncate` | ✅ |
+| `*_cfg` / `*_conf` / `save_conf` | `*_config` / `save_config` | ✅ |
+| dm_router `_filt` / `_fw` | `_filter_data` / `_prefilter_words` | ✅ |
+| koubo `_seg` / `_wav_dur` / `_decode_seg` | `_segment` / `_wav_duration` / `_decode_segment` | ✅ |
 
-迁移规则：一次一个标识符，全仓 grep 改净（含 tools/ 测试与 stage/ 前端引用），
-每步跑离线测试确认不低于基线，单独提交。
+注意两处易撞名：
+- 弹幕配置**整 dict** getter 是 `_danmaku_config()`，**单项** getter 是
+  `_danmaku_setting(key, default)`——两者曾都叫 `_dan_cfg/_dan_conf`，
+  去简写时若都映射到 `_danmaku_config` 会互相覆盖（已踩坑修复）。
+- `TLS.sig`（腾讯签名协议字段）与 `utf-8-sig`（编码名）是字符串常量，**不改**。
+- `gradio_client.predict(...)` 为第三方位置参数协议，保持位置传参（显式化例外）。
+
+后续新增标识符直接遵守 §3，不再产生新的简写。
 
 ## 9. 测试与验收
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from .. import config as appconf
+from .. import config
 from . import deps
 from .deps import err
 
@@ -31,7 +31,7 @@ class PersonaSaveBody(BaseModel):
 @router.get("/api/personas")
 async def personas_list():
     from .. import personas as _per
-    conf = appconf.load()
+    conf = config.load()
     cur = _per.active_id(conf)
     items = [_per.brief(d) for d in _per.load_all()]
     act = _per.get(cur) if cur else None
@@ -50,7 +50,7 @@ async def personas_select(body: PersonaSelBody):
     d = _per.get(pid)
     if not d:
         raise err(404, f"人设不存在: {pid}")
-    appconf.patch({"llm": {"persona": pid}})
+    config.patch({"llm": {"persona": pid}})
     print(f"[persona] 已切换到 {pid}（{d.get('name')}）· {len(d.get('system_prompt') or '')} 字", flush=True)
     # 提示词换了 → 之前的对话记忆没意义了, 清掉免得串味
     try:
@@ -73,7 +73,7 @@ async def personas_save(body: PersonaSaveBody):
 @router.delete("/api/personas/{pid}")
 async def personas_delete(pid: str):
     from .. import personas as _per
-    if _per.active_id(appconf.load()) == pid:
+    if _per.active_id(config.load()) == pid:
         raise err(409, "不能删当前正在用的人设，先切到别的")
     ok = _per.delete(pid)
     if not ok:

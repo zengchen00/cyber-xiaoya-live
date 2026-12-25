@@ -5,7 +5,6 @@
 
 跑法: C:\\Users\\<你>\\AppData\\Local\\Programs\\Python\\Python312\\python.exe tools\\make_icon.py
 """
-import math
 import pathlib
 
 from PIL import Image, ImageDraw, ImageFont

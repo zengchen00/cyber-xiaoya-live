@@ -4,7 +4,7 @@
 包装对象(整体懒展开), 而拆分前 61 条 /api/* 路由是 app 上的**独立路由对象**
 (len(app.routes)==69)。为保持路由数与注册顺序逐项不变, 这里把各域 router 的路由
 **平铺**进 app.router.routes —— 等价于旧版 FastAPI include_router 的展开行为。
-koubo 仍走 bridge.py 里原来的 app.include_router(_koubo.router)(它本来就是包装对象)。
+koubo 仍走 bridge.py 里原来的 app.include_router(koubo.router)(它本来就是包装对象)。
 
 engine 单例经 deps.init() 由 bridge.py 注入; 路由函数在调用时取 deps.ENGINE。
 """
@@ -22,7 +22,7 @@ _ORIGINAL_ORDER = [
     "health",
     "live_start", "live_status", "live_stop",
     "record_get", "record_set", "record_fetch",
-    "interrupt", "cmd_clear", "cmd_stop", "act_interrupt",
+    "interrupt", "cmd_clear", "cmd_stop", "action_interrupt",
     "chat", "vidu_cmd",
     "dmcmd_toggle", "dmcmd_state", "dmcmd_confirm", "dmcmd_dismiss",
     "llm_reset", "say", "say_file",

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 
-from .. import config as appconf
+from .. import config
 
 
 class VipRegistry:
@@ -17,7 +17,7 @@ class VipRegistry:
         self.actions = 0                      # 本场触发过几次贵宾动作(诊断)
 
     def config(self) -> dict:
-        g = (appconf.load().get("gift_vip") or {})
+        g = (config.load().get("gift_vip") or {})
         def _f(k, d):
             try:
                 return float(g.get(k, d))

@@ -9,8 +9,8 @@ import asyncio
 import time
 
 
-from .. import config as appconf
-from .helpers import PROJECT_ROOT, _ts
+from .. import config
+from .helpers import PROJECT_ROOT, log_timestamp
 
 
 
@@ -20,11 +20,11 @@ class ActionMixin:
 
     # 🚫 动作黑名单已抽到 action_blocklist.ActionBlocklist(self.blocklist)。
 
-    def _act_cfg(self) -> dict:
+    def _action_config(self) -> dict:
         """动作调度参数(2026-10-19 改为按动作区分)。
-        ⚠ 走 appconf.load()(带缓存) → 改完要 POST /api/settings/reload 才热生效。"""
+        ⚠ 走 config.load()(带缓存) → 改完要 POST /api/settings/reload 才热生效。"""
         try:
-            a = appconf.load().get("action") or {}
+            a = config.load().get("action") or {}
         except Exception:                                        # noqa: BLE001
             a = {}
 
@@ -48,7 +48,7 @@ class ActionMixin:
                 "qmax": qmax}
 
     @staticmethod
-    def _act_prio(source: str) -> int:
+    def _action_priority(source: str) -> int:
         """动作来源优先级(2026-11-01 用户拍板):
         vip(99钻贵宾,3) > manual(手点/直发,2) > choreo(编排,1) > 弹幕/t0/t2/auto(0)。
         数值大的先发; 同优先级保持到达顺序(FIFO)。"""
@@ -61,12 +61,12 @@ class ActionMixin:
             return 1
         return 0
 
-    def _act_gap_for(self, text: str, source: str = "auto") -> float:
+    def _action_gap_for(self, text: str, source: str = "auto") -> float:
         """这条动作要等多久(秒)。
         ⭐ 2026-10-20: **手点/直发(manual)单独一套间隔**(默认 换动作 0s / 同动作 2s),
         因为用户测试和直播手点时"点了没反应"体验很差; 弹幕自动触发仍走 2s/8s。"""
-        c = self._act_cfg()
-        same = (text or "").strip() == (self._act_last_text or "").strip() and bool(self._act_last_text)
+        c = self._action_config()
+        same = (text or "").strip() == (self._action_last_text or "").strip() and bool(self._action_last_text)
         # 2026-10-28 用户要求"打字直发/手点快捷指令不受任何冷却限制":
         # 手动源**连唱歌窗口的 6s 闸门也跳过** —— 点了就立刻发, 不再排队。
         if str(source or "").lower() == "manual":
@@ -82,56 +82,56 @@ class ActionMixin:
             return c["song"]
         return c["same"] if same else c["different"]
 
-    def _act_gap(self) -> float:
+    def _action_gap(self) -> float:
         """兼容旧调用: 当前待发动作的最小间隔(没有待发就用"不同动作"档)。"""
-        if not self._act_q:
+        if not self._action_q:
             return 0.0
-        _p, _t, _s = self._act_q[0]
-        return self._act_gap_for(_t, _s)
+        _p, _t, _s = self._action_q[0]
+        return self._action_gap_for(_t, _s)
 
-    async def _act_send(self, text: str, source: str) -> None:
+    async def _action_send(self, text: str, source: str) -> None:
         """动作的**唯一出口**(type9): 发送 + 记时刻 + 回调登记。
         手动源(source="manual")发出后回调 on_action_fire —— 特效高亮/日志要反映
         "真正发出去的那一条", 而不是被节流延后/丢弃的中间点击。"""
         try:
-            await self.sig.send_input_text(text)
+            await self.signaling.send_input_text(text)
         except Exception as e:  # noqa: BLE001
             self._log_exc("cmd 直发 Vidu", e)
             raise RuntimeError("指令发送失败: 会话可能刚断开") from e
-        self._act_last = asyncio.get_running_loop().time()
-        self._act_last_text = (text or "").strip()
+        self._action_last = asyncio.get_running_loop().time()
+        self._action_last_text = (text or "").strip()
         if source == "manual" and callable(self.on_action_fire):
             try:
                 self.on_action_fire(text)
             except Exception as e:  # noqa: BLE001
                 print(f"[dmcmd] ⚠ on_action_fire 回调异常: {e}", flush=True)
 
-    async def _act_drain(self) -> None:
+    async def _action_drain(self) -> None:
         """按**到达顺序**补发队列里的动作(2026-10-19): 每条各自算间隔(同动作 8s /
         不同动作 2s / 唱歌 6s), 队列为空才退出。分片睡(0.25s)以便歌一结束立刻续上。"""
         try:
             loop = asyncio.get_running_loop()
-            while self._act_q:
+            while self._action_q:
                 # 队列按优先级降序维护(插入时排好), 头部就是最该先发的
-                _prio, text, source = self._act_q[0]
-                wait = self._act_last + self._act_gap_for(text, source) - loop.time()
+                _priority, text, source = self._action_q[0]
+                wait = self._action_last + self._action_gap_for(text, source) - loop.time()
                 if wait > 0:
                     await asyncio.sleep(min(wait, 0.25))       # 分片睡: 歌一结束立刻补发
                     continue
-                self._act_q.popleft()
+                self._action_q.popleft()
                 if (bw := self.blocklist.blocked(text, source)):
                     print(f"[dmcmd] 🚫 队列里这条已屏蔽, 丢弃: {text} ← '{bw}'", flush=True)
                     continue
                 if not self._ws_ok():
                     print(f"[dmcmd] ⏳ 队列动作丢弃(连线已结束): {text}", flush=True)
-                    self._act_q.clear()
+                    self._action_q.clear()
                     return
                 try:
-                    await self._act_send(text, source)
+                    await self._action_send(text, source)
                 except Exception:                             # noqa: BLE001
-                    self._act_q.clear()                       # 已记异常日志, 不再重试
+                    self._action_q.clear()                       # 已记异常日志, 不再重试
                     return
-                print(f"[dmcmd] ⏳ 顺序补发(队列剩 {len(self._act_q)}): {text}", flush=True)
+                print(f"[dmcmd] ⏳ 顺序补发(队列剩 {len(self._action_q)}): {text}", flush=True)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001
@@ -142,7 +142,7 @@ class ActionMixin:
         动作匹配在 Vidu 侧, 她只做动作不出声(用户 2026-10-11 拍板: 指令不让 LLM 知道)。
         与 chat() 的区别: chat=对话(LLM 回答并说话), cmd=纯动作指令。
 
-        ⭐ 2026-10-16: 增加动作调度(见 _act_gap_for/_act_drain)。
+        ⭐ 2026-10-16: 增加动作调度(见 _action_gap_for/_action_drain)。
         ⭐ 2026-10-19 用户实测反馈改造: 原来是"全局 4s + 只留最新一条"——但观众看到的
            自然演出恰恰是「别头发」2 秒后接「凑近看弹幕」这种**不同动作连做**; 而同一动作
            反复做才机器人。现在:
@@ -163,7 +163,7 @@ class ActionMixin:
         if source == "random":
             print(f"[dmcmd] 🎲 随机表演: {text}", flush=True)
         else:
-            self.tr_add("user", text)
+            self.transcript_add("user", text)
         # ── 2026-11-01 优先级(用户拍板) ──
         # ① 本场贵宾(送过 >99 钻)的弹幕动作 → 升级为 vip 源(直发, 最高优先级)
         _src = str(source or "").lower()
@@ -173,35 +173,35 @@ class ActionMixin:
         # 2026-11-01 修正: 原来"编排运行中就丢弃弹幕动作" → 实战里观众点的动作全没了。
         # 改成默认**排队**(编排仍在跑, 弹幕动作插在队列里等空档); 想要纯独占再打开
         # action.choreo_drop_danmaku=true。
-        if self._choreo_enabled and _src in ("t0", "t2", "auto", "confirm", "random"):
+        if self._choreography_enabled and _src in ("t0", "t2", "auto", "confirm", "random"):
             try:
-                _drop = bool((appconf.load().get("action") or {}).get("choreo_drop_danmaku", False))
+                _drop = bool((config.load().get("action") or {}).get("choreo_drop_danmaku", False))
             except Exception:                        # noqa: BLE001
                 _drop = False
             if _drop:
-                print(f"[dmcmd {_ts()}] ⏭ 编排进行中, 丢弃{_src}动作: {text}", flush=True)
+                print(f"[dmcmd {log_timestamp()}] ⏭ 编排进行中, 丢弃{_src}动作: {text}", flush=True)
                 return {"ok": True, "deferred": False, "dropped": "choreo_running"}
-            print(f"[dmcmd {_ts()}] ⏳ 编排进行中, 弹幕动作排队: {text}", flush=True)
+            print(f"[dmcmd {log_timestamp()}] ⏳ 编排进行中, 弹幕动作排队: {text}", flush=True)
         # ② 99钻贵宾动作: 最高优先级, **直接发**(绕过队列), 并让编排暂停等它演完
         if _src == "vip":
             try:
-                await self._act_send(text, "vip")
+                await self._action_send(text, "vip")
             except Exception as e:                       # noqa: BLE001
                 raise RuntimeError(f"贵宾动作发送失败: {e}") from e
-            self._choreo_pause(4.5)
-            print(f"[dmcmd {_ts()}] ⭐ 贵宾动作直发(编排暂停 4.5s): {text}", flush=True)
+            self._choreography_pause(4.5)
+            print(f"[dmcmd {log_timestamp()}] ⭐ 贵宾动作直发(编排暂停 4.5s): {text}", flush=True)
             return {"ok": True, "deferred": False, "vip": True}
-        cfg = self._act_cfg()
-        gap = self._act_gap_for(text, source)
-        if gap > 0 and (asyncio.get_running_loop().time() - self._act_last) < gap:
-            q = self._act_q
-            _pr = self._act_prio(source)
+        cfg = self._action_config()
+        gap = self._action_gap_for(text, source)
+        if gap > 0 and (asyncio.get_running_loop().time() - self._action_last) < gap:
+            q = self._action_q
+            _pr = self._action_priority(source)
             if any(t == text for _p, t, _s in q):
                 print(f"[dmcmd] ⏳ 队列里已有同一动作, 不重复排: {text}", flush=True)
             else:
                 if len(q) >= cfg["qmax"]:
                     old = q.pop()                      # 队列按优先级降序, 尾部最不重要
-                    self._act_dropped += 1
+                    self._action_dropped += 1
                     print(f"[dmcmd] ⏳ 队列满({cfg['qmax']}), 丢最不重要 '{old[1]}' → 排入 '{text}'",
                           flush=True)
                 # 按优先级插入(同级 FIFO): 插到所有 prio >= 自己的元素之后
@@ -211,14 +211,14 @@ class ActionMixin:
                         pos = i
                         break
                 q.insert(pos, (_pr, text, source))
-                self._act_merged += 1
+                self._action_merged += 1
                 why = "唱歌中" if self._song_playing else ("同动作" if gap == cfg["same"] else "换动作")
                 print(f"[dmcmd] ⏳ 动作排队({gap:.0f}s·{why}, 队列 {len(q)}): {text}", flush=True)
-            if self._act_task is None or self._act_task.done():
-                self._act_task = asyncio.create_task(self._act_drain())
+            if self._action_task is None or self._action_task.done():
+                self._action_task = asyncio.create_task(self._action_drain())
             return {"ok": True, "deferred": True, "gap_s": round(gap, 1),
-                    "queued": len(q), "merged": self._act_merged}
-        await self._act_send(text, source)
+                    "queued": len(q), "merged": self._action_merged}
+        await self._action_send(text, source)
         if str(source or "").lower() == "manual":
             _now = time.time()
             _prev = self.manual_sends[-1][0] if self.manual_sends else 0.0
@@ -228,7 +228,7 @@ class ActionMixin:
                   flush=True)
         return {"ok": True, "deferred": False}
 
-    async def act_interrupt(self) -> dict:
+    async def action_interrupt(self) -> dict:
         """⏹ 中断当前动作（2026-10-28 用户点单）。
 
         能做的三件事：
@@ -238,38 +238,38 @@ class ActionMixin:
         ⚠ 已经在 Vidu 侧开始播放的动作**无法撤回**（协议没有"停止动作"信号），
           只能等它演完；所以按钮的真实效果就是"别再往下排了"。
         """
-        n = len(self._act_q)
-        self._act_q.clear()
-        if self._act_task is not None and not self._act_task.done():
+        n = len(self._action_q)
+        self._action_q.clear()
+        if self._action_task is not None and not self._action_task.done():
             try:
-                self._act_task.cancel()
+                self._action_task.cancel()
             except Exception:                       # noqa: BLE001
                 pass
-        self._act_task = None
-        self._act_last = 0.0                        # 清掉闸门时间戳, 下一个动作立刻能发
+        self._action_task = None
+        self._action_last = 0.0                        # 清掉闸门时间戳, 下一个动作立刻能发
         # 2026-10-29 修: 原来这里还调 `_barge_in()`, 会把正在放的歌一起弄死(全局 evt),
         # 造成"歌尾 + 新话叠音"。本按钮只负责"别再排动作", 停话请用「🔇 打断」。
-        self.tr_add("sys", "⏹ 已清动作队列" + (f"（清掉 {n} 条排队）" if n else "（队列本来就空）"))
+        self.transcript_add("sys", "⏹ 已清动作队列" + (f"（清掉 {n} 条排队）" if n else "（队列本来就空）"))
         print(f"[dmcmd] ⏹ 中断动作: 清掉 {n} 条排队", flush=True)
         return {"ok": True, "cleared": n}
 
     def clear_actions(self) -> int:
         """清空待发动作队列（不打断正在播的语音）。"""
-        n = len(self._act_q)
-        self._act_q.clear()
-        if self._act_task is not None and not self._act_task.done():
-            self._act_task.cancel()
-        self._act_task = None
-        self._act_last = 0.0
-        self._act_last_text = ""
+        n = len(self._action_q)
+        self._action_q.clear()
+        if self._action_task is not None and not self._action_task.done():
+            self._action_task.cancel()
+        self._action_task = None
+        self._action_last = 0.0
+        self._action_last_text = ""
         return n
 
     async def stop_action(self) -> dict:
         """停止当前动作并清空队列：type7 打断 + 清队列。"""
         n = self.clear_actions()
-        if self.sig is not None:
+        if self.signaling is not None:
             try:
-                await self.sig.interrupt()
+                await self.signaling.interrupt()
             except Exception:  # noqa: BLE001
                 pass
         return {"ok": True, "cleared": n}

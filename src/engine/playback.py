@@ -12,8 +12,8 @@ import re
 import time
 
 
-from .. import config as appconf
-from .. import llm as llmmod
+from .. import config
+from .. import llm
 from ..tts import audio
 from .helpers import PROJECT_ROOT
 
@@ -52,21 +52,21 @@ class PlaybackMixin:
             await self._own_audio(preempt=True, respect_song=True)
         self._speak_seq += 1
         evt = asyncio.Event()
-        self._cur_evt = evt
+        self._current_event = evt
         try:
             # 2026-10-13 用户反馈断句问题: 复读/开口不再整条一坨喂 TTS,
             # 统一走 split_for_tts(强标点即切/弱标点≥10字/硬上限30字)逐段合成。
             # 字幕仍整条一次(首段合成后立即出), 喂流逐段, 首包更快。
-            segs = [s for s in llmmod.split_for_tts(text) if s.strip()] or [text]
+            segs = [s for s in llm.split_for_tts(text) if s.strip()] or [text]
             # 2026-10-17 方案B: 短句合并(第一块 first_min 字就出保开口快, 之后 merge_min 字一块)
             try:
-                _tc = appconf.load().get("tts") or {}
+                _tc = config.load().get("tts") or {}
                 _mm = max(8, int(_tc.get("merge_min_chars", 30)))
                 _fm = max(6, int(_tc.get("merge_first_chars", 14)))
             except Exception:  # noqa: BLE001
                 _mm, _fm = 30, 14
             _raw_n = len(segs)
-            segs = llmmod.merge_for_tts(segs, _mm, _fm)
+            segs = llm.merge_for_tts(segs, min_chars=_mm, first_min=_fm)
             if len(segs) < _raw_n:
                 print(f"[tts] 短句合并: {_raw_n} 段 → {len(segs)} 段 (少 {_raw_n - len(segs)} 次 GPU 合成)", flush=True)
             pcm = await self.tts.synth_pcm(segs[0], self._voice_preset())
@@ -74,19 +74,19 @@ class PlaybackMixin:
                 return
             if send_transcript:
                 shown = display_text or text
-                # ⚠ 这里原来也是直连 self.sig: TTS 合成(可能几秒)期间挂断就崩。
+                # ⚠ 这里原来也是直连 self.signaling: TTS 合成(可能几秒)期间挂断就崩。
                 #   护栏返回 False 说明连线没了 → 后面也别喂了。
                 if not await self._out_text(shown, f"字幕({text[:12]!r})"):
                     return
                 if not skip_tr:
-                    self.tr_add("dh", shown)
+                    self.transcript_add("dh", shown)
             # 2026-10-17: 边放边合成下一段(预取) —— 原来第 2 段起是"喂完再合成",
             #   每段合成 1.4~1.8s 而音频只有 2~5s → 段间静默, 听感断续。
             async def _synth_seg(seg_: str) -> bytes:
                 try:
                     return await self.tts.synth_pcm(seg_, self._voice_preset())
                 except Exception as e:  # noqa: BLE001
-                    self.tr_add("sys", f"TTS 失败(续段): {str(e)[:160]}")
+                    self.transcript_add("sys", f"TTS 失败(续段): {str(e)[:160]}")
                     return b""
 
             _nxt: asyncio.Future | None = (asyncio.ensure_future(_synth_seg(segs[1]))
@@ -111,7 +111,7 @@ class PlaybackMixin:
             raise
         except Exception as e:  # noqa: BLE001
             self._log_exc("_safe_say_text 开口", e)
-            self.tr_add("sys", f"开口失败: {type(e).__name__}: {str(e)[:160]}")
+            self.transcript_add("sys", f"开口失败: {type(e).__name__}: {str(e)[:160]}")
         finally:
             if own:
                 self._release_audio()
@@ -122,12 +122,12 @@ class PlaybackMixin:
             raise RuntimeError("没有进行中的会话")
         if not _FILE_RE.match(file_name or ""):
             raise RuntimeError("file_name 只能是音频目录下的文件名")
-        tts_cfg = appconf.load().get("tts") or {}
+        tts_config = config.load().get("tts") or {}
         base = PROJECT_ROOT
-        dirs = [pathlib.Path(tts_cfg.get(
+        dirs = [pathlib.Path(tts_config.get(
             "files_dir", str(base / "audio")))]
-        dirs += [pathlib.Path(d) for d in (tts_cfg.get("song_dirs") or [])]
-        dirs += [pathlib.Path(p).parent for p in (tts_cfg.get("song_files") or []) if p]
+        dirs += [pathlib.Path(d) for d in (tts_config.get("song_dirs") or [])]
+        dirs += [pathlib.Path(p).parent for p in (tts_config.get("song_files") or []) if p]
         path = next((d / file_name for d in dirs if (d / file_name).is_file()), None)
         if path is None:
             raise RuntimeError(f"音频文件不存在: {file_name}")
@@ -136,7 +136,7 @@ class PlaybackMixin:
         events: list = []
         self.caption_lines = []
         self.caption_idx = -1
-        cache = base / (tts_cfg.get("lyrics_cache_dir") or "lyrics-cache") / f"{path.stem}.lrc.json"
+        cache = base / (tts_config.get("lyrics_cache_dir") or "lyrics-cache") / f"{path.stem}.lrc.json"
         if cache.is_file():
             try:
                 data = json.loads(cache.read_text(encoding="utf-8"))
@@ -160,7 +160,7 @@ class PlaybackMixin:
                     script = ""
         await self._barge_in()
         self.last_activity = time.time()
-        self.tr_add("sys", f"点播: {file_name}" +
+        self.transcript_add("sys", f"点播: {file_name}" +
                     (f"(歌词字幕 {len(events)-1} 行)" if events else ""))
         # ═══ 歌曲优先权: 从"点播受理"这一刻就置位 ═══
         # 原来在 run() 里才置位 → 解码窗口内弹幕可能先把音频抢走/抢占歌。
@@ -183,21 +183,21 @@ class PlaybackMixin:
                     self._song_playing = False
                 return
             # ⚠ 必须在拿到喂流权之后才注册自己的中断标记:
-            #   抢权过程可能触发 _cur_evt 操作, 提前注册会把标记设到自己头上(自杀)
+            #   抢权过程可能触发 _current_event 操作, 提前注册会把标记设到自己头上(自杀)
             evt = asyncio.Event()
-            self._cur_evt = evt
+            self._current_event = evt
             try:
                 if events:
                     pass                            # 字幕由 _feed_pcm 按进度逐行发
                 elif script.strip():
-                    self.tr_add("dh", script.strip())
+                    self.transcript_add("dh", script.strip())
                     await self._out_text(script.strip(), "点播整段字幕")
                 self.speaking_text = f"[文件] {file_name}"
                 ok = await self._feed_pcm(pcm, evt, events or None)
                 if not ok and self.phase == "live" and self._song_epoch == my_song_epoch:
                     # 歌没播完就退出: 是 evt 被别人 set 了? 还是 sig 掉了? 取证
                     self._trace(f"⚠ 歌曲喂流提前结束(evt_set={evt.is_set()} "
-                                f"sig={self.sig is not None} playing={self._song_playing}) "
+                                f"sig={self.signaling is not None} playing={self._song_playing}) "
                                 f"file={file_name}")
             except asyncio.CancelledError:
                 if self._song_epoch == my_song_epoch:
@@ -205,7 +205,7 @@ class PlaybackMixin:
                 raise
             except Exception as e:  # noqa: BLE001
                 self._log_exc("say_file 播放", e)
-                self.tr_add("sys", f"点播失败: {type(e).__name__}: {str(e)[:160]}")
+                self.transcript_add("sys", f"点播失败: {type(e).__name__}: {str(e)[:160]}")
             finally:
                 if self._song_epoch == my_song_epoch:
                     self._song_playing = False      # 只由"当前这首歌"清标记
@@ -234,7 +234,7 @@ class PlaybackMixin:
         if barge:
             await self._barge_in()
         self.last_activity = time.time()
-        self.tr_add("sys", f"口播: {label}")
+        self.transcript_add("sys", f"口播: {label}")
         self._song_epoch += 1
         my_song_epoch = self._song_epoch
         self._song_playing = True
@@ -246,10 +246,10 @@ class PlaybackMixin:
                     self._song_playing = False
                 return
             evt = asyncio.Event()
-            self._cur_evt = evt
+            self._current_event = evt
             try:
                 if script.strip():
-                    self.tr_add("dh", script.strip())
+                    self.transcript_add("dh", script.strip())
                     await self._out_text(script.strip(), "口播整段字幕")
                 self.speaking_text = f"[口播] {label}"
                 await self._feed_pcm(pcm, evt, None)
@@ -257,7 +257,7 @@ class PlaybackMixin:
                 raise
             except Exception as e:  # noqa: BLE001
                 self._log_exc("say_pcm 播放", e)
-                self.tr_add("sys", f"口播失败: {type(e).__name__}: {str(e)[:160]}")
+                self.transcript_add("sys", f"口播失败: {type(e).__name__}: {str(e)[:160]}")
             finally:
                 if self._song_epoch == my_song_epoch:
                     self._song_playing = False

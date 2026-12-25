@@ -11,8 +11,8 @@ import time
 
 import httpx
 
-from .. import config as appconf
-from .. import llm as llmmod
+from .. import config
+from .. import llm
 from ..tts import audio
 
 
@@ -54,9 +54,9 @@ class GiftMixin:
             return f"{n}个{it}"
         return f"一大堆{it}"
 
-    def _gift_cfg(self) -> dict:
+    def _gift_config(self) -> dict:
         try:
-            g = appconf.load().get("gift_batch") or {}
+            g = config.load().get("gift_batch") or {}
         except Exception:                                        # noqa: BLE001
             g = {}
 
@@ -89,7 +89,7 @@ class GiftMixin:
         """礼物事件入窗口(采集器每送一次调一次, kind=gift)。
         同人同礼物在窗口内合并数量; 满足「≥4 人 或 ≥50 钻」立刻到期;
         其余等窗口(默认 6s)结束再一次性生成感谢。"""
-        cfg = self._gift_cfg()
+        cfg = self._gift_config()
         if not cfg["enabled"]:
             return {"ok": True, "queued": False, "reason": "gift_batch_off"}
         if not self._ws_ok():
@@ -227,13 +227,13 @@ class GiftMixin:
         """一次**无状态**调用(不写主对话 history, 不建新会话): 礼包清单 → 一句感谢。
         失败/超时/空文本 → 返回 "" (调用方用模板兜底)。"""
         try:
-            llm_config = appconf.load().get("llm") or {}
+            llm_config = config.load().get("llm") or {}
         except Exception:                                        # noqa: BLE001
             llm_config = {}
-        key = llmmod.resolve_key(llm_config)
+        key = llm.resolve_key(llm_config)
         if not key:
             return ""
-        base = (llm_config.get("base_url") or llmmod.default_base(llm_config)).rstrip("/")
+        base = (llm_config.get("base_url") or llm.default_base(llm_config)).rstrip("/")
         # ⚠ 2026-10-20 实测修正: 原来这里把 batch 前 8 个**全列**给模型 → 模型就把 7 个名字全念了,
         #   「点名 ≤4」根本没生效。现在只列 shown 里的名字, 其余只报人数。
         want = set(shown)
@@ -273,11 +273,11 @@ class GiftMixin:
                  "「李四王五都送了？谢谢谢谢，今天人手一颗心啊。」")
         user = ("本次礼物：\n" + "\n".join(lines) +
                 ("\n\n最近说过的感谢（换个说法，别重复）：\n" + "\n".join(recent) if recent else ""))
-        body = {"model": llm_config.get("model") or llmmod.default_model(llm_config),
+        body = {"model": llm_config.get("model") or llm.default_model(llm_config),
                 "messages": [{"role": "system", "content": sys_p},
                              {"role": "user", "content": user}],
                 "stream": False, "temperature": 0.9, "max_tokens": 160,
-                **llmmod.thinking_extra(llm_config, False)}
+                **llm.thinking_extra(llm_config, enabled=False)}
         t0 = time.monotonic()
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as cli:
@@ -292,7 +292,7 @@ class GiftMixin:
         except Exception as e:                                   # noqa: BLE001
             print(f"[gift] LLM 失败: {type(e).__name__}: {e}", flush=True)
             return ""
-        line = llmmod.clean_for_speech(txt).strip().strip('"「」“”')
+        line = llm.clean_for_speech(txt).strip().strip('"「」“”')
         line = re.sub(r"\s+", "", line)[:60]
         # TTS 友好: 剩下的阿拉伯数字(3位/10个)换中文, 免得念成"three 位"或断句怪
         line = re.sub(r"(\d+)\s*(位|个|张|朵|颗|次|名|人|只|束|瓶|颗|份)",
@@ -303,7 +303,7 @@ class GiftMixin:
 
     async def _gift_say(self, batch: list[dict]) -> None:
         """合并播报: 生成一句话 → **先合成出音频**(趁她还在说上一句) → 等歌完/等当前说完 → 无缝插入。"""
-        cfg = self._gift_cfg()
+        cfg = self._gift_config()
         names: list[str] = []
         for e in batch:
             nm = e.get("say_nick") or self._short_nick(e.get("nick") or "")
@@ -321,11 +321,11 @@ class GiftMixin:
                   f"{int((time.monotonic() - t0) * 1000)}ms 音频{audio.pcm_seconds(pcm):.1f}s"
                   f"「{line}」", flush=True)
         except Exception as e:                                   # noqa: BLE001
-            self.tr_add("sys", f"礼物感谢 TTS 失败: {str(e)[:120]}")
+            self.transcript_add("sys", f"礼物感谢 TTS 失败: {str(e)[:120]}")
             return
         # 歌在播不打断(用户 2026-10-19 拍板: 歌不能续播, 所以歌中无视感谢, 歌完立刻补)
         if self._song_playing:
-            self.tr_add("sys", "歌曲播放中, 礼物感谢等歌完再补…")
+            self.transcript_add("sys", "歌曲播放中, 礼物感谢等歌完再补…")
             while self._song_playing and self.phase == "live":
                 await asyncio.sleep(0.4)
         if not self._ws_ok() or not pcm:
@@ -334,9 +334,9 @@ class GiftMixin:
             return
         try:
             evt = asyncio.Event()
-            self._cur_evt = evt
+            self._current_event = evt
             self.speaking_text = line
-            self.tr_add("dh", line)
+            self.transcript_add("dh", line)
             await self._out_text(line, "礼物感谢字幕")
             self.last_activity = time.time()
             if await self._feed_pcm(pcm, evt):
@@ -350,7 +350,7 @@ class GiftMixin:
 
     def gift_state(self) -> dict:
         try:
-            c = self._gift_cfg()
+            c = self._gift_config()
             now = time.time()
             return {"enabled": c["enabled"],
                     "pending_people": len(self._gift_buf),

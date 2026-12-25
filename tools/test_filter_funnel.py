@@ -129,11 +129,11 @@ async def main() -> int:
     check("3 条不确定弹幕只花 1 次 T2", calls["n"] == 1, f"T2 调用 {calls['n']} 次")
 
     print("\n⑥ 词表热读(外置 dm-filter.json)")
-    fdata = r._filt()
+    fdata = r._filter_data()
     check("dm-filter.json 读到 prefilter_words", bool(fdata.get("prefilter_words")),
           f"{len(fdata.get('prefilter_words') or [])} 词")
-    check("道具包装规则在位", bool(r._prop_cfg().get("pattern")))
-    check("复合指令开关在位", r._composite_cfg()["enabled"])
+    check("道具包装规则在位", bool(r._prop_config().get("pattern")))
+    check("复合指令开关在位", r._composite_config()["enabled"])
 
     print("\n⑦ 动作类弹幕不念(播报通道 → answer_only)")
     for raw, want in [("比个心", True), ("先戴上墨镜，然后涂口红", True),

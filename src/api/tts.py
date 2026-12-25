@@ -11,7 +11,7 @@ from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from .. import config as appconf
+from .. import config
 from ..tts import audio
 from . import deps
 from .deps import NO_CACHE, ROOT, err
@@ -22,20 +22,20 @@ router = APIRouter()
 
 
 def _files_dir() -> pathlib.Path:
-    d = pathlib.Path((appconf.load().get("tts") or {}).get(
+    d = pathlib.Path((config.load().get("tts") or {}).get(
         "files_dir", str(ROOT / "audio")))
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
 def _song_dirs() -> list[pathlib.Path]:
-    return [pathlib.Path(d) for d in ((appconf.load().get("tts") or {}).get("song_dirs") or [])
+    return [pathlib.Path(d) for d in ((config.load().get("tts") or {}).get("song_dirs") or [])
             if d]
 
 
 def _song_files() -> list[pathlib.Path]:
     """单曲入歌单(2026-10-30): 不想整目录挂载时, 把具体文件列进 tts.song_files。"""
-    raw = ((appconf.load().get("tts") or {}).get("song_files") or [])
+    raw = ((config.load().get("tts") or {}).get("song_files") or [])
     return [pathlib.Path(x) for x in raw if x]
 
 
@@ -193,7 +193,7 @@ async def tts_delete(body: DeleteFileBody):
 
 @router.get("/api/tts/voices")
 async def tts_voices():
-    c = appconf.load().get("tts") or {}
+    c = config.load().get("tts") or {}
     voices = deps.ENGINE._voices()
     return {"current": c.get("voice", ""),
             "voices": [{"name": k, "label": v.get("label", k), "kind": v.get("kind")}
@@ -210,7 +210,7 @@ async def tts_set_voice(body: VoiceBody):
     voices = deps.ENGINE._voices()
     if body.name not in voices:
         raise err(400, f"音色不存在: {body.name}")
-    appconf.patch({"tts": {"voice": body.name}})
+    config.patch({"tts": {"voice": body.name}})
     return {"ok": True, "voice": body.name}
 
 

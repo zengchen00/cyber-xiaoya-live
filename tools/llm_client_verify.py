@@ -5,13 +5,13 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-import llm as llmmod  # noqa: E402
+import llm  # noqa: E402
 from config import load  # noqa: E402
 
 
 async def main():
     c = load()["llm"]
-    cli = llmmod.LLMClient(lambda: c)
+    cli = llm.LLMClient(lambda: c)
     prompt = ("【直播间弹幕·抖音】观众「星河入梦」说：小雅小雅，来一首你的招牌歌呗！\n"
               "（用主播的口吻自然接话：可以叫他的名字，一到两句就够，不要复述他说的话）")
     t0 = time.perf_counter()

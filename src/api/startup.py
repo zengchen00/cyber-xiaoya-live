@@ -9,9 +9,9 @@ import subprocess
 import sys
 import time
 
-from .. import config as appconf
+from .. import config
 from ..tts import provider_name as tts_provider
-from ..vidu import client as vu
+from ..vidu import client as vidu_client
 from . import deps
 from .deps import _configure_vu, _credits_state
 
@@ -23,7 +23,7 @@ async def _credits_loop() -> None:
     """
     while True:
         try:
-            c = (appconf.load().get("stats") or {})
+            c = (config.load().get("stats") or {})
             interval = max(30, int(c.get("credits_poll_s") or 60))
             if deps.ENGINE.phase != "live":
                 await asyncio.sleep(5)
@@ -32,7 +32,7 @@ async def _credits_loop() -> None:
             await asyncio.sleep(2 if _credits_state.get("start") is None else interval)
             _configure_vu()
             try:
-                r = await vu.credits()
+                r = await vidu_client.credits()
             except Exception as e:                      # noqa: BLE001
                 _credits_state["err"] = str(e)[:120]
                 continue
@@ -63,12 +63,12 @@ OMNI_RESTART_PS1 = r"<语音桥目录>\start-omnivoice-wsl.ps1"
 OMNI_WSL_DISTRO = "Ubuntu-22.04"
 
 
-def _health_cfg() -> dict:
-    tts_conf = appconf.load().get("tts") or {}
-    c = (tts_conf.get("health") or {})
+def _health_config() -> dict:
+    tts_config = config.load().get("tts") or {}
+    c = (tts_config.get("health") or {})
     # 本机 TTS(say/edge/mlx)与云端 TTS(siliconflow/bailian)没有"引擎进程"可重启,
     # 看门狗对它们无意义 → 直接停用(2026-12 补上云端 provider, 原来漏了 siliconflow)
-    native = tts_provider(tts_conf) in ("say", "edge", "mlx", "siliconflow", "bailian")
+    native = tts_provider(tts_config) in ("say", "edge", "mlx", "siliconflow", "bailian")
     return {
         "enabled": bool(c.get("enabled", True)) and not native,
         "check_sec": int(c.get("check_sec", 60) or 60),
@@ -154,7 +154,7 @@ async def _tts_health_loop():
     print("[tts] 看门狗已启动(45s 后开始巡检)", flush=True)
     await asyncio.sleep(45)                              # 启动别急着判
     while True:
-        cfg = _health_cfg()
+        cfg = _health_config()
         if not cfg["enabled"]:
             await asyncio.sleep(cfg["check_sec"])
             continue
@@ -220,7 +220,7 @@ async def _tts_health_loop():
             })
             print(f"[tts] {'✅ OmniVoice 已重启' if ok else '❌ OmniVoice 重启失败'}", flush=True)
             try:
-                deps.ENGINE.tr_add("sys", (f"♻ TTS 服务已自愈重启（{reason}）" if ok
+                deps.ENGINE.transcript_add("sys", (f"♻ TTS 服务已自愈重启（{reason}）" if ok
                                       else "❌ TTS 服务重启失败，请手动检查"))
             except Exception:                            # noqa: BLE001
                 pass

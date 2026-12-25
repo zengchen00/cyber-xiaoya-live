@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from ..vidu import client as vu
+from ..vidu import client as vidu_client
 from .deps import _configure_vu, err
 
 router = APIRouter()
@@ -16,7 +16,7 @@ router = APIRouter()
 async def actions_libs():
     _configure_vu()                      # 空闲态也要注入 key(否则 _headers KeyError: api_key → 500)
     try:
-        return await vu.list_action_libraries()
+        return await vidu_client.list_action_libraries()
     except RuntimeError as e:
         raise err(502, str(e)) from e
 
@@ -30,7 +30,7 @@ class LibBody(BaseModel):
 async def actions_libs_create(body: LibBody):
     _configure_vu()
     try:
-        return await vu.create_action_library(body.name.strip(), body.description.strip())
+        return await vidu_client.create_action_library(body.name.strip(), body.description.strip())
     except RuntimeError as e:
         raise err(502, str(e)) from e
 
@@ -39,7 +39,7 @@ async def actions_libs_create(body: LibBody):
 async def actions_libs_delete(lib_id: str):
     _configure_vu()
     try:
-        return await vu.delete_action_library(lib_id)
+        return await vidu_client.delete_action_library(lib_id)
     except RuntimeError as e:
         raise err(502, str(e)) from e
 
@@ -48,7 +48,7 @@ async def actions_libs_delete(lib_id: str):
 async def actions_list(lib_id: str):
     _configure_vu()
     try:
-        return await vu.list_actions(lib_id)
+        return await vidu_client.list_actions(lib_id)
     except RuntimeError as e:
         raise err(502, str(e)) from e
 
@@ -62,7 +62,7 @@ class ActionBody(BaseModel):
 async def actions_create(lib_id: str, body: ActionBody):
     _configure_vu()
     try:
-        return await vu.create_action(lib_id, body.name.strip(), body.description.strip())
+        return await vidu_client.create_action(lib_id, body.name.strip(), body.description.strip())
     except RuntimeError as e:
         raise err(502, str(e)) from e
 
@@ -71,6 +71,6 @@ async def actions_create(lib_id: str, body: ActionBody):
 async def actions_delete(lib_id: str, action_id: str):
     _configure_vu()
     try:
-        return await vu.delete_action(lib_id, action_id)
+        return await vidu_client.delete_action(lib_id, action_id)
     except RuntimeError as e:
         raise err(502, str(e)) from e

@@ -85,7 +85,7 @@ def new_decide(mod, r, content: str) -> tuple[str, str | None]:
     hit = r.match(content)
     if hit:
         return ("fire", hit)
-    if not any(w in content for w in r._fw()) and not mod.SHELL_RE.search(content):
+    if not any(w in content for w in r._prefilter_words()) and not mod.SHELL_RE.search(content):
         return ("chat", None)
     return ("t2", None)
 

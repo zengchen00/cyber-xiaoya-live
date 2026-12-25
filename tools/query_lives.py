@@ -1,12 +1,11 @@
 # 一次性查询: 10/09-10/10 连线时间最长的两场 live
 import asyncio
 import sys
-import time
 from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from vidu import client as vu  # noqa: E402
+from vidu import client as vidu_client  # noqa: E402
 from config import load as cfg_load  # noqa: E402
 
 
@@ -23,12 +22,12 @@ def fmt(sec):
 
 
 async def main():
-    vu.configure(cfg_load().get("vidu") or {})
+    vidu_client.configure(cfg_load().get("vidu") or {})
     t0 = int(datetime(2026, 10, 9, 0, 0, 0).timestamp())
     t1 = int(datetime(2026, 10, 11, 0, 0, 0).timestamp())
     items, page = [], 0
     while page < 15:
-        d = await vu.list_lives(page, 50)
+        d = await vidu_client.list_lives(page, 50)
         got = d.get("items") or d.get("lives") or d.get("data") or []
         items += got
         if len(got) < 50 or any(epoch(x.get("created_at")) < t0 for x in got):

@@ -20,8 +20,8 @@ import pathlib
 import time
 
 
-from .. import config as appconf
-from .. import llm as llmmod
+from .. import config
+from .. import llm
 from ..tts import build as build_tts
 from ..vidu import signaling
 from .action_blocklist import ActionBlocklist
@@ -44,17 +44,17 @@ from .gifts import GiftMixin
 class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, PlaybackMixin, ActionMixin, ChoreographyMixin, MembershipMixin, PromptImageMixin, DanmakuMixin, IdleChatMixin, GiftMixin):
     # 代码版本标记: /api/health 会带出去 —— 用来确认"跑着的进程是不是最新代码"
     # (2026-10-09 反复出现"改了没生效"的误会: 进程内存里是启动那一刻的代码)
-    BUILD = "2026-10-17.prefetch.v14"
+    BUILD = "2026-12-25.refactor.v1"
 
     def __init__(self):
-        self.llm = llmmod.LLMClient(lambda: (appconf.load().get("llm") or {}))
-        self.tts = build_tts(appconf.load().get("tts") or {})
+        self.llm = llm.LLMClient(lambda: (config.load().get("llm") or {}))
+        self.tts = build_tts(config.load().get("tts") or {})
         # ---- 会话状态 ----
         self.phase = "idle"            # idle | creating | live
         self.mode = ""                 # managed | customer
         self.model = ""
         self.live_id = ""
-        self.sig: signaling.ComponentSignaling | None = None
+        self.signaling: signaling.ComponentSignaling | None = None
         self.rtc: dict = {}            # 给舞台页的入会凭证
         self.started_at = 0.0
         self.last_activity = 0.0
@@ -64,11 +64,11 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
         # 播完轮询 /recording 拿 video_urls 再自动下载到本地(见 _fetch_recording)。
         self.record: dict = {"enabled": False, "state": "idle", "live_id": "",
                              "files": [], "error": "", "updated": 0.0}
-        self._rec_task: asyncio.Task | None = None
+        self._recording_task: asyncio.Task | None = None
         self.error: str = ""
         # ---- 说话管线 ----
         self._speak_task: asyncio.Task | None = None
-        self._cur_evt: asyncio.Event | None = None
+        self._current_event: asyncio.Event | None = None
         self._speak_seq = 0
         self.speaking_text = ""        # 正在播的句子(诊断/前端展示)
         self.caption = ""              # 当前歌词字幕行(点播打轴; 前端逐行显示)
@@ -79,20 +79,20 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
         # ---- 弹幕队列(每 read_interval_ms 挑最新一条: 复读 → LLM 完整回答 → 下一条) ----
         # 2026-10-20 弹幕合并(用户拍板): 普通弹幕不再"只留最新一条", 改窗口队列 ——
         # 每拍把窗口内多条一起喂 LLM, **只复读其中 1 条**(优先提问那条), 一次回答覆盖多条。
-        self._dan_buf: collections.deque = collections.deque()
-        self._dan_latest: dict | None = None   # 兼容旧字段(合并关闭时用)
-        self._dan_dropped = 0                  # 队列满被丢掉的条数(统计)
-        self._dan_vipq: list[str] = []      # 送礼观众弹幕: 优先队列, 不受闸门限制
-        self._dan_last_read = 0.0           # 上次弹幕播报开始时刻(20s 闸门)
-        self._dan_progress_ts = 0.0          # worker 每一拍推进的时间戳(看门狗判活, 2026-10-28)
-        self._dan_skipped = 0               # 被"只留最新"顶掉的弹幕数(统计用)
-        self._dan_cfg_cache: dict | None = None   # danmaku 配置 1 秒 TTL 缓存(避免每条弹幕读磁盘)
-        self._dan_cfg_ts = 0.0
+        self._danmaku_buf: collections.deque = collections.deque()
+        self._danmaku_latest: dict | None = None   # 兼容旧字段(合并关闭时用)
+        self._danmaku_dropped = 0                  # 队列满被丢掉的条数(统计)
+        self._danmaku_vipq: list[str] = []      # 送礼观众弹幕: 优先队列, 不受闸门限制
+        self._danmaku_last_read = 0.0           # 上次弹幕播报开始时刻(20s 闸门)
+        self._danmaku_progress_ts = 0.0          # worker 每一拍推进的时间戳(看门狗判活, 2026-10-28)
+        self._danmaku_skipped = 0               # 被"只留最新"顶掉的弹幕数(统计用)
+        self._danmaku_config_cache: dict | None = None   # danmaku 配置 1 秒 TTL 缓存(避免每条弹幕读磁盘)
+        self._danmaku_config_ts = 0.0
         self._feed_lag_warn = 0.0           # 喂流落后告警节流
         self._feed_lag_n = 0                # 本场累计"喂流落后"次数(真卡顿指标)
         self._beat_last = 0.0               # 心跳: 上次看门狗拍打时刻(测事件循环卡顿)
-        self._dan_song_note = False         # 已提示过"歌在播, 弹幕排队"(只提示一次)
-        self._dan_task: asyncio.Task | None = None
+        self._danmaku_song_note = False         # 已提示过"歌在播, 弹幕排队"(只提示一次)
+        self._danmaku_task: asyncio.Task | None = None
         self._chat_busy = False         # 用户打字聊天回复播报中 → 弹幕让位
         self._song_playing = False      # 点播文件(唱歌)播放中 → 弹幕/回答一律等歌
         self._song_epoch = 0            # 歌曲代号: 旧歌任务的 finally 不清新歌的标记
@@ -105,15 +105,15 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
         # ⚠ 曾经还做过"歌结束补发 type7 复位", 2026-10-16 晚用户澄清"歌一停就不会再循环
         #   做同一个动作"→ 症状不存在, 已撤掉(别发多余信号)。
         self.blocklist = ActionBlocklist()
-        self._act_last = 0.0             # 上次**真正发出**动作的时刻(loop.time)
+        self._action_last = 0.0             # 上次**真正发出**动作的时刻(loop.time)
         # 2026-10-19 用户实测反馈: 「把头发别到耳朵后」+「凑近看弹幕」两秒内连着做最像人。
-        # 所以节流不再是"一律 4s", 而是**按动作区分** + 保序队列(见 _act_gap_for):
+        # 所以节流不再是"一律 4s", 而是**按动作区分** + 保序队列(见 _action_gap_for):
         #   · 不同动作 → action_gap_s(默认 2s), 允许"先A后B"的连贯表演
         #   · 同一动作 → same_action_gap_s(默认 8s), 防她自己抽风重复做同一个
         #   · 唱歌窗口 → song_action_gap_s(默认 6s) 统一兜底
         # 队列 FIFO 最多 act_queue_max 条(默认 3): 顺序执行, 满了丢最旧(原来单槽直接顶掉前一条,
         # 所以「先戴墨镜再涂口红」在路径上也会丢一半)。
-        self._act_q: collections.deque = collections.deque()   # 元素: (prio, text, source)
+        self._action_q: collections.deque = collections.deque()   # 元素: (prio, text, source)
         # ── 固定编排(2026-11-01 用户拍板): 多组随机, 组内按序, 桥侧调度 ──
         # 只走动作通道(type9), 不占语音/喂流权 → 放歌时也能跑。
         # ── 本场统计(2026-11-01): 收到的礼物钻石(供统计面板显示) ──
@@ -124,19 +124,19 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
         self._patron_welcomes = 0
         # ── 99 钻贵宾(2026-11-01 用户拍板): 本场有效, MRU 排序, 30s 冷却 ──
         self.vip = VipRegistry()
-        self._choreo_enabled = False
-        self._choreo_cfg: dict = {}
-        self._choreo_cfg_mtime = -1.0
-        self._choreo_task: asyncio.Task | None = None
-        self._choreo_group = ""          # 当前组名(诊断/页面展示)
-        self._choreo_step = 0            # 当前第几步
-        self._choreo_runs = 0            # 本场已跑完几组
-        self._choreo_pause_until = 0.0    # 被高优先级(贵宾动作)暂停到何时(loop.time)
-        self._choreo_last_fire = 0.0
-        self._act_last_text = ""         # 上次真正发出的动作文本(same-action 判定)
-        self._act_task: asyncio.Task | None = None
-        self._act_merged = 0             # 本场入队(被节流延后)的动作数(诊断)
-        self._act_dropped = 0            # 本场因队列满被丢弃的动作数(诊断)
+        self._choreography_enabled = False
+        self._choreography_config: dict = {}
+        self._choreography_config_mtime = -1.0
+        self._choreography_task: asyncio.Task | None = None
+        self._choreography_group = ""          # 当前组名(诊断/页面展示)
+        self._choreography_step = 0            # 当前第几步
+        self._choreography_runs = 0            # 本场已跑完几组
+        self._choreography_pause_until = 0.0    # 被高优先级(贵宾动作)暂停到何时(loop.time)
+        self._choreography_last_fire = 0.0
+        self._action_last_text = ""         # 上次真正发出的动作文本(same-action 判定)
+        self._action_task: asyncio.Task | None = None
+        self._action_merged = 0             # 本场入队(被节流延后)的动作数(诊断)
+        self._action_dropped = 0            # 本场因队列满被丢弃的动作数(诊断)
         # ---- 礼物合并感谢(2026-10-19 用户拍板方案B: 采集器只给结构化事件, 桥攒窗口生成一句话) ----
         # 窗口 6s; ≥4 人 或 ≥50 钻立即发; 歌在播时不打断(歌完补一句总感谢); 最多点 4 个名字。
         self._gift_buf: list[dict] = []          # 当前窗口内的礼物(同人同物合并数量)
@@ -180,14 +180,14 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
         self.manual_sends: collections.deque = collections.deque(maxlen=20)
         self.tts_health: dict = {"state": "ok", "vram_mb": None, "last_slow_ms": None,
                                  "restarts": 0, "last_restart_at": None, "note": ""}
-        self._dan_wd_task: asyncio.Task | None = None
+        self._danmaku_wd_task: asyncio.Task | None = None
 
     # ============ 字幕 ============
 
-    def tr_add(self, role: str, text: str) -> None:
+    def transcript_add(self, role: str, text: str) -> None:
         self.transcript.add(role, text)
 
-    # 兼容旧字段: 测试/旧代码直接读写 engine.transcripts / engine.tr_total。
+    # 兼容旧字段: 测试/旧代码直接读写 engine.transcripts / engine.transcript_total。
     @property
     def transcripts(self) -> collections.deque:
         return self.transcript.entries
@@ -197,26 +197,26 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
         self.transcript.entries = value
 
     @property
-    def tr_total(self) -> int:
+    def transcript_total(self) -> int:
         return self.transcript.total
 
-    @tr_total.setter
-    def tr_total(self, value: int) -> None:
+    @transcript_total.setter
+    def transcript_total(self, value: int) -> None:
         self.transcript.total = value
 
     # ============ 连线存活判据 / 上报护栏 ============
     #
     # ⚠️ 2026-10-10 线上事故: 面板出现
     #      "喂流异常: 'NoneType' object has no attribute 'send_output_text'"
-    #    根因是**判据漏了一个入口**: finalize()/start() 会把 self.sig 置 None, 而
+    #    根因是**判据漏了一个入口**: finalize()/start() 会把 self.signaling 置 None, 而
     #    _speak_llm 在 "取句子 → evt.is_set() 检查 → await send_output_text" 之间有
-    #    一个 await 缝隙 —— 缝里如果发生挂断(finalize), self.sig 就变 None,
+    #    一个 await 缝隙 —— 缝里如果发生挂断(finalize), self.signaling 就变 None,
     #    于是整条聊天回复崩掉(用户看到的就是"断流了")。
     #    下面三个成员是唯一判据 / 唯一上报口, 任何要碰 WS 的地方都必须走它们。
 
     def _ws_ok(self) -> bool:
         """连线是否真的可用。**所有 WS 操作前的唯一判据**(不要只写 `self.phase == 'live'`)。"""
-        return self.phase == "live" and self.sig is not None
+        return self.phase == "live" and self.signaling is not None
 
     async def _out_text(self, text: str, what: str = "字幕") -> bool:
         """发 output_transcription(type10)。连线没了/发送异常一律**返回 False, 绝不抛**
@@ -228,7 +228,7 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
             self._trace(f"⚠ {what}未发出(连线已结束) text={text[:20]!r}")
             return False
         try:
-            await self.sig.send_output_text(text)
+            await self.signaling.send_output_text(text)
             return True
         except Exception as e:  # noqa: BLE001
             self._trace(f"⚠ {what}发送失败({type(e).__name__}: {str(e)[:80]}) "
@@ -271,9 +271,9 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
             "caption": self.caption,
             "caption_idx": self.caption_idx if self.caption_lines else None,
             "caption_lines": self.caption_lines or None,
-            "voice": (appconf.load().get("tts") or {}).get("voice", ""),
+            "voice": (config.load().get("tts") or {}).get("voice", ""),
             "tts_base": self.tts.active_base(),
-            "ws": self.sig.stats() if self.sig else None,
+            "ws": self.signaling.stats() if self.signaling else None,
             "ended": self.ended, "error": self.error,
             "last_live": self.last_live or None,
             "prompt": self.prompt_state(),          # 参考图状态(换装/商品/背景)
@@ -299,18 +299,18 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
                 "list": self.vip.list(),
             },
             "acts": {                              # 动作通道诊断(2026-11-01):
-                "queued": len(self._act_q),        #  队列里还压着几条(>0 = 发得比 Vidu 演得快)
-                "last": self._act_last_text or "",
-                "since_last_s": round(asyncio.get_running_loop().time() - (self._act_last or 0), 1),
+                "queued": len(self._action_q),        #  队列里还压着几条(>0 = 发得比 Vidu 演得快)
+                "last": self._action_last_text or "",
+                "since_last_s": round(asyncio.get_running_loop().time() - (self._action_last or 0), 1),
             },
             "choreo": {                            # 固定编排状态(2026-11-01)
-                "enabled": self._choreo_enabled,
-                "group": self._choreo_group,
-                "step": self._choreo_step,
-                "runs": self._choreo_runs,
-                "paused": max(0.0, round(self._choreo_pause_until
+                "enabled": self._choreography_enabled,
+                "group": self._choreography_group,
+                "step": self._choreography_step,
+                "runs": self._choreography_runs,
+                "paused": max(0.0, round(self._choreography_pause_until
                                          - asyncio.get_running_loop().time(), 1)),
-                "config": self._choreo_load(),
+                "config": self._choreography_load(),
             },
             "manual_log": {                        # 本场手动直发记录(文件)
                 "path": str(self._manual_log_path) if self._manual_log_path else None,
@@ -321,10 +321,10 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
                            for t, x in list(self.manual_sends)[-6:]],
                 "count_60s": sum(1 for t, _x in self.manual_sends if time.time() - t < 60),
             },
-            "dan": {"worker_alive": bool(self._dan_task is not None and not self._dan_task.done()),
-                    "buf": len(self._dan_buf), "vip": len(self._dan_vipq),
-                    "dropped": self._dan_dropped, "last_read_ago": round(time.time() - self._dan_last_read, 1)},
-            "transcripts_total": self.tr_total,
+            "dan": {"worker_alive": bool(self._danmaku_task is not None and not self._danmaku_task.done()),
+                    "buf": len(self._danmaku_buf), "vip": len(self._danmaku_vipq),
+                    "dropped": self._danmaku_dropped, "last_read_ago": round(time.time() - self._danmaku_last_read, 1)},
+            "transcripts_total": self.transcript_total,
             "new_transcripts": [t for t in trs if t.get("i", 0) > since] if since >= 0 else None,
         }
         if since < 0:

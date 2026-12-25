@@ -11,18 +11,18 @@ PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 
 
 
-def _ns() -> str:
+def nonce_suffix() -> str:
     return str(time.time_ns() % 10**10)
 
 
 
-def _ts() -> str:
+def log_timestamp() -> str:
     """日志前缀时间戳: bridge.log 里的 app 行原本没有时间, 排查"什么时候不说话"极度费劲。"""
     return time.strftime("%H:%M:%S ")
 
 
 
-def json_trunc(obj, n: int = 200) -> str:
+def json_truncate(obj, n: int = 200) -> str:
     try:
         import json as _json
         return _json.dumps(obj, ensure_ascii=False)[:n]

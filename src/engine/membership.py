@@ -8,14 +8,14 @@ from __future__ import annotations
 import asyncio
 
 
-from .. import config as appconf
+from .. import config
 
 
 
 class MembershipMixin:
 
-    def _patron_cfg(self) -> dict:
-        c = (appconf.load().get("patrons") or {})
+    def _patron_config(self) -> dict:
+        c = (config.load().get("patrons") or {})
         return {"enabled": bool(c.get("enabled", True)),
                 "once_per_session": bool(c.get("once_per_session", True))}
 
@@ -25,7 +25,7 @@ class MembershipMixin:
         规则(用户 2026-11-01 拍板): **永不打断歌曲** —— 歌在播就等歌结束再说;
         其它情况抢断当前语音。一场只欢迎一次同一个人。
         """
-        cfg = self._patron_cfg()
+        cfg = self._patron_config()
         if not cfg["enabled"]:
             return {"ok": True, "skipped": "patrons_off"}
         name = (nick or "").strip()
@@ -68,7 +68,7 @@ class MembershipMixin:
         except Exception:                                    # noqa: BLE001
             pass
         try:
-            self.tr_add("sys", "⭐ 欢迎专属会员进场")
+            self.transcript_add("sys", "⭐ 欢迎专属会员进场")
             self._speak_task = asyncio.create_task(
                 self._safe_say_text(line, display_text=line))
         except Exception as e:                               # noqa: BLE001

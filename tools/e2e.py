@@ -19,39 +19,39 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src import config as appconf          # noqa: E402
+from src import config          # noqa: E402
 from src.engine import Engine              # noqa: E402
-from src.vidu import client as vu          # noqa: E402
+from src.vidu import client as vidu_client          # noqa: E402
 
 
 async def run(args) -> int:
-    conf = appconf.load()
+    conf = config.load()
     c = conf.get("vidu") or {}
-    vu.configure(c)          # 积分查询等 HTTP 也要先注入配置
+    vidu_client.configure(c)          # 积分查询等 HTTP 也要先注入配置
     print(f"host={c.get('host')}  create={c.get('create_path')}  mode={args.mode}")
     try:
-        cr = await vu.credits()
+        cr = await vidu_client.credits()
         print(f"积分余额: {json.dumps(cr, ensure_ascii=False)[:160]}")
     except Exception as e:  # noqa: BLE001
         print(f"(积分查询失败, 不影响: {e})")
 
-    eng = Engine()
+    engine = Engine()
     t0 = time.time()
-    res = await eng.start({"mode": args.mode, **({"customer_provider": args.provider} if args.provider else {})})
+    res = await engine.start({"mode": args.mode, **({"customer_provider": args.provider} if args.provider else {})})
     print(f"[{time.time()-t0:.1f}s] 会话已建立 live_id={res['live_id']} rtc={json.dumps(res['rtc'], ensure_ascii=False)[:220]}")
 
     if args.say_file:
-        r = await eng.say_file(args.say_file, script=args.script or "")
+        r = await engine.say_file(args.say_file, script=args.script or "")
         print(f"点播: {r} (等它播完…)")
         await asyncio.sleep(r.get("seconds", 3) + 2)
     else:
-        await eng.chat(args.text)
+        await engine.chat(args.text)
         print(f"已发送: {args.text!r} (等 LLM→TTS→喂流…)")
         deadline = time.time() + args.max_wait
         seen = 0
         while time.time() < deadline:
             await asyncio.sleep(2)
-            st = eng.status(seen)
+            st = engine.status(seen)
             for t in (st.get("new_transcripts") or []):
                 seen = max(seen, t["i"])
                 print(f"  [{t['role']}] {t['text'][:120]}")
@@ -59,9 +59,9 @@ async def run(args) -> int:
                 # 播完了
                 await asyncio.sleep(1.5)
                 break
-    st = eng.status(-1)
+    st = engine.status(-1)
     print(f"WS stats: {st.get('ws')}")
-    stop = await eng.stop("e2e_done")
+    stop = await engine.stop("e2e_done")
     print(f"已挂断: {json.dumps(stop.get('ended'), ensure_ascii=False)}")
     return 0
 

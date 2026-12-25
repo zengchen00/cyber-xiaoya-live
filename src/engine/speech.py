@@ -9,8 +9,8 @@ import asyncio
 import time
 
 
-from .. import config as appconf
-from .. import llm as llmmod
+from .. import config
+from .. import llm
 from ..tts import audio
 from ..tts import voices as tts_voices
 
@@ -21,10 +21,10 @@ class ChatSpeechMixin:
     # ============ 会话启动 / 结束 ============
 
     def _voices(self) -> dict:
-        return tts_voices(appconf.load().get("tts") or {})
+        return tts_voices(config.load().get("tts") or {})
 
     def _voice_preset(self) -> dict:
-        c = appconf.load().get("tts") or {}
+        c = config.load().get("tts") or {}
         voices = self._voices()
         want = c.get("voice", "")
         if want in voices:
@@ -45,13 +45,13 @@ class ChatSpeechMixin:
         # 这里不再无条件 barge_in(那会掐掉正在放的歌) —— 由 _speak_llm_task 里的
         # _own_audio(respect_song=True) 决定: 歌在播就排队等歌, 弹幕在播则抢占。
         self.last_activity = time.time()           # ③ 刷新活跃时间(冷场闲聊计时器用)
-        self.tr_add("user", user_text)             # ④ 把用户这句话写进本机字幕/转写流, 面板上能看到
+        self.transcript_add("user", user_text)             # ④ 把用户这句话写进本机字幕/转写流, 面板上能看到
         # ⑤ type9(input_transcription): 把"用户说了什么"上报给 Vidu, 让云端数字人知道观众说了什么。
         #    她的回答不走这条路, 是后台任务里 LLM → TTS → PCM 喂流。
         #    连线可能在两个 await 之间断掉, 所以包 try, 不能崩。
         if self._ws_ok():
             try:
-                await self.sig.send_input_text(user_text)
+                await self.signaling.send_input_text(user_text)
             except Exception as e:  # noqa: BLE001
                 self._log_exc("chat 上报用户话", e)
         self.llm.trim_history()                    # ⑥ 裁剪 LLM 上下文历史, 防止无限增长
@@ -63,7 +63,7 @@ class ChatSpeechMixin:
 
     def _merge_chars(self) -> tuple[int, int]:
         """短句合并阈值 (merge_min, first_min)；配置热改即生效（tts.merge_*）。"""
-        c = appconf.load().get("tts") or {}
+        c = config.load().get("tts") or {}
         try:
             mm = max(8, int(c.get("merge_min_chars", 30)))
         except Exception:  # noqa: BLE001
@@ -92,10 +92,10 @@ class ChatSpeechMixin:
         self._speak_seq += 1
         gen = self._speak_seq
         evt = asyncio.Event()
-        self._cur_evt = evt
+        self._current_event = evt
         queue: asyncio.Queue = asyncio.Queue(maxsize=8)
         preset = self._voice_preset()
-        sstream = llmmod.SentenceStream()
+        sstream = llm.SentenceStream()
         pieces: list[str] = []
 
         async def synth_one(text: str) -> bytes:
@@ -103,7 +103,7 @@ class ChatSpeechMixin:
             try:
                 return await self.tts.synth_pcm(text, preset)
             except Exception as e:  # noqa: BLE001
-                self.tr_add("sys", f"TTS 失败({type(e).__name__}): {str(e)[:160]}")
+                self.transcript_add("sys", f"TTS 失败({type(e).__name__}): {str(e)[:160]}")
                 return b""
 
         # 2026-10-17 方案B: 短句合并合成 —— 每次 GPU 合成 1.9~3.5s 只换 2s 音频时, 串行合成
@@ -137,7 +137,7 @@ class ChatSpeechMixin:
                 async for delta in self.llm.stream(user_text):
                     if evt.is_set():
                         return
-                    for s in sstream.feed(llmmod.clean_for_speech(delta)):
+                    for s in sstream.feed(llm.clean_for_speech(delta)):
                         if evt.is_set():
                             return
                         if not s.strip():
@@ -149,7 +149,7 @@ class ChatSpeechMixin:
                     pending.append(tail)
                 await flush(force=True)
             except Exception as e:  # noqa: BLE001
-                self.tr_add("sys", f"LLM 管线异常: {str(e)[:200]}")
+                self.transcript_add("sys", f"LLM 管线异常: {str(e)[:200]}")
             finally:
                 try:
                     await queue.put(None)
@@ -157,7 +157,7 @@ class ChatSpeechMixin:
                     pass
 
         prod = asyncio.create_task(produce())
-        per_sentence = bool((appconf.load().get("session") or {})
+        per_sentence = bool((config.load().get("session") or {})
                             .get("send_output_per_sentence", True))
         try:
             if per_sentence:
@@ -184,7 +184,7 @@ class ChatSpeechMixin:
                     self.speaking_text = s
                     _audio_sum += audio.pcm_seconds(pcm)
                     # ⚠ 这里是线上崩溃点(2026-10-10): 必须走 _out_text 的护栏 ——
-                    #   两个 await 之间可能正好挂断, 直连 self.sig 会 AttributeError。
+                    #   两个 await 之间可能正好挂断, 直连 self.signaling 会 AttributeError。
                     await self._out_text(s, "聊天字幕")
                     self.last_activity = time.time()
                     ok = await self._feed_pcm(pcm, evt)
@@ -220,10 +220,10 @@ class ChatSpeechMixin:
             raise
         except Exception as e:  # noqa: BLE001
             self._log_exc("_speak_llm 喂流", e)
-            self.tr_add("sys", f"喂流异常: {type(e).__name__}: {str(e)[:160]}")
+            self.transcript_add("sys", f"喂流异常: {type(e).__name__}: {str(e)[:160]}")
         finally:
             prod.cancel()
             self.speaking_text = ""
             self._chat_busy = False
             if pieces and not evt.is_set():
-                self.tr_add("dh", "".join(pieces))
+                self.transcript_add("dh", "".join(pieces))

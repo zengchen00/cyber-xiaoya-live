@@ -29,9 +29,9 @@ CONF: dict = {}
 _client: httpx.AsyncClient | None = None
 
 
-def configure(vidu_conf: dict) -> None:
+def configure(vidu_config: dict) -> None:
     global CONF, _client
-    CONF = vidu_conf or {}
+    CONF = vidu_config or {}
     _client = None
 
 

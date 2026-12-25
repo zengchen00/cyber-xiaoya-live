@@ -10,8 +10,8 @@ import pathlib
 
 from fastapi import HTTPException
 
-from .. import config as appconf
-from ..vidu import client as vu
+from .. import config
+from ..vidu import client as vidu_client
 
 # 项目根: 拆分后各模块位于 src/api/ 下, 比原 bridge.py 深一层; 原来用
 # __file__.parent.parent 锚定的路径(data/ refs/ audio/)统一改从这里取, 值与原实现等价。
@@ -30,7 +30,7 @@ def init(engine, log_path=None) -> None:
 def _configure_vu() -> None:
     """把当前配置(含切换后的 key)注入 Vidu 客户端 —— 每次打平台接口前都调,
     空闲态也能查资产/积分, 且 key 切换立即对查询类接口生效。"""
-    vu.configure(appconf.load().get("vidu") or {})
+    vidu_client.configure(config.load().get("vidu") or {})
 
 
 NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate"}

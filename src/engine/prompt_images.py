@@ -32,7 +32,7 @@ class PromptImageMixin:
         if op == "switch" and len(imgs) > 3:
             raise RuntimeError("单次最多 3 张参考图")
         try:
-            await self.sig.prompt_operation(imgs, op)
+            await self.signaling.prompt_operation(imgs, op)
         except Exception as e:  # noqa: BLE001
             self._log_exc("参考图操作", e)
             raise RuntimeError(f"参考图信令发送失败: {type(e).__name__}: {str(e)[:120]}") from e
@@ -44,7 +44,7 @@ class PromptImageMixin:
         self._prompt_last = {"op": op, "images": imgs, "at": time.time()}
         desc = " / ".join(f"{x.get('image_id')}({x.get('kind') or 'auto'})" for x in imgs) or "清除"
         print(f"[prompt] 参考图 {op}: {desc}", flush=True)
-        self.tr_add("sys", f"🖼 参考图 {op}: {desc}")
+        self.transcript_add("sys", f"🖼 参考图 {op}: {desc}")
         return {"ok": True, "op_type": op, "images": imgs}
 
     def prompt_state(self) -> dict:

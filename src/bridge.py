@@ -34,15 +34,15 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import api as _api
-from . import config as appconf
+from . import config
 from . import logging_setup
 from . import dm_router
-from . import koubo as _koubo
+from . import koubo
 from .api import deps
 from .api import startup as _startup
 from .api.deps import NO_CACHE
 from .engine import Engine
-from .vidu import client as vu
+from .vidu import client as vidu_client
 
 # 日志落盘(必须在 engine 实例化之前): 事故现场(完整堆栈/断线原因)不再只留在那个
 # 最小化的控制台窗口里 → logs/bridge.log, 用 tools/watch-bridge-log.ps1 跟屏看。
@@ -52,10 +52,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 STAGE = ROOT / "stage"
 
 app = FastAPI(title="vidu-dh-s2-component")
-app.include_router(_koubo.router)   # 口播工作台(切分/分段合成/连播)
+app.include_router(koubo.router)   # 口播工作台(切分/分段合成/连播)
 engine = Engine()
 deps.init(engine, LOG_PATH)
-_koubo.init(engine)
+koubo.init(engine)
 # 动作**真正发出**时的回调(2026-10-16): 手动直发登记改由 engine 回调触发, 而不是
 # 在 /api/cmd 里"受理即登记" —— 唱歌窗口内连点会被节流合并, 特效高亮/日志必须反映
 # 真正发给 Vidu 的那一条(否则画面亮 10 次、她只做 3 个)。
@@ -65,17 +65,17 @@ engine.on_action_fire = dm_router.note_manual
 async def _fetch_action_names() -> list[str]:
     """dm_router 的动态词表来源: 连线所带动作库(默认自建库)的全部动作名。"""
     deps._configure_vu()
-    libs = await vu.list_action_libraries()
+    libs = await vidu_client.list_action_libraries()
     items = libs.get("items") or []
-    lib_id = str((appconf.load().get("action") or {}).get("library_id") or "")
+    lib_id = str((config.load().get("action") or {}).get("library_id") or "")
     lib = next((l for l in items if str(l.get("id")) == lib_id), None) or (items[0] if items else {})
     if not lib:
         return []
-    acts = await vu.list_actions(str(lib.get("id")))
+    acts = await vidu_client.list_actions(str(lib.get("id")))
     return [a.get("name") for a in (acts.get("items") or []) if a.get("name")]
 
 dm_router.init(engine, fetch_names=_fetch_action_names,
-               conf_get=lambda: (appconf.load().get("danmaku_cmd") or {}))
+               conf_get=lambda: (config.load().get("danmaku_cmd") or {}))
 
 
 @app.on_event("startup")

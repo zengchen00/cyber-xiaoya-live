@@ -114,20 +114,20 @@ def sign_trtc(sdk_app_id, secret_key: str, user_id: str,
 
 # ───────────────────────── 统一入口 ─────────────────────────
 
-def sign_viewers(provider: str, rtc_conf: dict, channel_id: str,
+def sign_viewers(provider: str, rtc_config: dict, channel_id: str,
                  users: list[str], ttl_seconds: int = 24 * 3600) -> dict[str, dict]:
     """给多个 user 各签一份观看端凭证: {user_id: {token, timestamp, shape}}。"""
     provider = (provider or "artc").strip().lower()
     out: dict[str, dict] = {}
     if provider == "artc":
-        c = rtc_conf.get("artc") or {}
+        c = rtc_config.get("artc") or {}
         if not c.get("app_id") or not c.get("app_key"):
             raise RuntimeError("rtc.artc.app_id / app_key 未配置(config.json)")
         for u in users:
             out[u] = sign_artc(c["app_id"], c["app_key"], channel_id, u,
                                ttl_seconds, c.get("token_shape", "authinfo_b64"))
     elif provider == "trtc":
-        c = rtc_conf.get("trtc") or {}
+        c = rtc_config.get("trtc") or {}
         if not c.get("sdk_app_id") or not c.get("secret_key"):
             raise RuntimeError("rtc.trtc.sdk_app_id / secret_key 未配置(config.json)")
         for u in users:

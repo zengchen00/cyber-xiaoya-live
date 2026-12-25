@@ -9,7 +9,7 @@ import asyncio
 import time
 
 
-from .. import config as appconf
+from .. import config
 from ..tts import audio
 
 
@@ -38,7 +38,7 @@ class AudioFeedMixin:
     async def _cancel_speak(self, allow_song: bool = True) -> None:
         """停掉当前播报。allow_song=False 时**正在放歌就不动它**。
 
-        2026-10-29 修「两个流抢话」: `_cur_evt` 全局唯一, set 它会熄掉当前谁在喂; 于是
+        2026-10-29 修「两个流抢话」: `_current_event` 全局唯一, set 它会熄掉当前谁在喂; 于是
         "停止动作/打断"会把正在放的歌弄死(歌缓冲还在 Vidu 里) → 别的任务立刻接管 →
         歌尾 + 新话重叠。
         """
@@ -47,8 +47,8 @@ class AudioFeedMixin:
             return
         if self._song_playing:
             self._trace("⚠ _cancel_speak 发生在歌曲播放中(会 set 当前 evt → 歌的喂流循环会退出)")
-        if self._cur_evt:
-            self._cur_evt.set()          # 喂流循环在 ≤100ms 内自行退出
+        if self._current_event:
+            self._current_event.set()          # 喂流循环在 ≤100ms 内自行退出
         t = self._speak_task
         self._speak_task = None
         if t and not t.done():
@@ -97,8 +97,8 @@ class AudioFeedMixin:
                 if self._song_playing:
                     self._trace("⚠ 抢占发生在歌曲播放中(要 cancel 的可能是歌)")
                 was_speaking = self._speaking_now()
-                # ⚠ 不能在这里 set _cur_evt: 它可能已经被"抢占者自己"设成自己的 evt
-                #   (2026-10-09 线上事故: 歌曲 run() 先设 _cur_evt 再抢权 → 这里 set 的是
+                # ⚠ 不能在这里 set _current_event: 它可能已经被"抢占者自己"设成自己的 evt
+                #   (2026-10-09 线上事故: 歌曲 run() 先设 _current_event 再抢权 → 这里 set 的是
                 #    歌自己的标记 → 歌一开始喂流就 evt_set → 秒死, 表现为"点歌放不出来")
                 #   cancel() 已足够让旧任务的 await 抛 CancelledError 退出。
                 victim.cancel()                  # 精确打断持有者(不动无关任务)
@@ -111,9 +111,9 @@ class AudioFeedMixin:
                     await asyncio.sleep(0.05)
                 if self._speak_task is victim:
                     self._speak_task = None
-                if was_speaking and self.sig and self.phase == "live":
+                if was_speaking and self.signaling and self.phase == "live":
                     try:
-                        await self.sig.interrupt()
+                        await self.signaling.interrupt()
                         # 2026-10-29 修「两个流抢话」: 旧任务喂出去的音频还留在 Vidu 缓冲里,
                         # 新任务紧接着喂就会叠音 → 与"强制接管"分支一致, 留 0.25s。
                         await asyncio.sleep(0.25)
@@ -156,8 +156,8 @@ class AudioFeedMixin:
                             #   音频还留在 Vidu 的缓冲里, 新任务紧接着喂 → 两段声音叠在一起。
                             #   所以接管前必须发 type7(audio_interrupted) 把残余冲掉, 再等 0.25s。
                             try:
-                                if self.sig and self.phase == "live":
-                                    await self.sig.interrupt()
+                                if self.signaling and self.phase == "live":
+                                    await self.signaling.interrupt()
                                     await asyncio.sleep(0.25)
                             except Exception:                    # noqa: BLE001
                                 pass
@@ -177,9 +177,9 @@ class AudioFeedMixin:
         """打断当前播报: type7 + 取消喂流。仅当确实在播时发 type7。"""
         was_speaking = self._speaking_now()
         await self._cancel_speak()
-        if was_speaking and self.sig and self.phase == "live":
+        if was_speaking and self.signaling and self.phase == "live":
             try:
-                await self.sig.interrupt()
+                await self.signaling.interrupt()
             except Exception:
                 pass
 
@@ -197,17 +197,17 @@ class AudioFeedMixin:
         # 2026-10-17 取证: 统计"迟到块"(微小的喂流延迟正是句中断续的来源; >300ms 才另打日志)
         _late_n = 0
         _late_max = 0.0
-        chunk_ms = int((appconf.load().get("tts") or {}).get("chunk_ms", 100))
+        chunk_ms = int((config.load().get("tts") or {}).get("chunk_ms", 100))
         evs = sorted(events or [], key=lambda x: x[0])
         for piece, _ms in audio.chunk_pcm(pcm, chunk_ms):
             self._audio_last_feed = time.time()   # 心跳: 看门狗判断喂流权持有者是否卡死
-            if evt.is_set() or self.sig is None or self.phase != "live":
+            if evt.is_set() or self.signaling is None or self.phase != "live":
                 return False
             while evs and evs[0][0] < played_ms + chunk_ms:
                 _at, text, idx = evs.pop(0)
                 self.caption = text
                 self.caption_idx = idx
-                self.tr_add("dh", text)
+                self.transcript_add("dh", text)
                 print(f"[lyrics] @{_at/1000:.1f}s #{idx} {text}", flush=True)
             # 二次护栏(同步、无 await 缝隙): 上面那句判据与实际发送之间没有让步点,
             # 所以这里只需兜住 send 自身抛的连接异常(挂断清理在别的任务里跑)。
@@ -216,7 +216,7 @@ class AudioFeedMixin:
             try:
                 # 2026-10-20: 单块发送加超时 —— WS 背压时 send 可能永久挂住(实测卡 25s+),
                 # 那会占着喂流权不放, 触发"强制接管"进而新旧音频重叠。
-                await asyncio.wait_for(self.sig.send_audio(piece), timeout=3.0)
+                await asyncio.wait_for(self.signaling.send_audio(piece), timeout=3.0)
             except Exception as e:  # noqa: BLE001
                 self._trace(f"⚠ 音频块发送失败({type(e).__name__}: {str(e)[:80]}) "
                             f"→ 停止喂流")
@@ -232,7 +232,7 @@ class AudioFeedMixin:
                 if now - self._feed_lag_warn > 10:
                     self._feed_lag_warn = now
                     self._feed_lag_n += 1
-                    self.tr_add("sys", f"⚠ 喂流落后 {-delay * 1000:.0f}ms（音频可能断续）")
+                    self.transcript_add("sys", f"⚠ 喂流落后 {-delay * 1000:.0f}ms（音频可能断续）")
             # 小额迟到(50~300ms)不会触发上面的告警, 但正是"句中一顿一顿"的常见来源 → 统计
             if delay < -0.05:
                 _late_n += 1

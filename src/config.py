@@ -1,7 +1,7 @@
 """config.json 读写 —— 明文配置(DEV 版不加密), 带原子写与深合并 patch。
 
 约定:
-- load() 每次都从磁盘读? 不 —— 进程内驻留一份, 写操作经 save_conf() 同步落盘,
+- load() 每次都从磁盘读? 不 —— 进程内驻留一份, 写操作经 save_config() 同步落盘,
   外部手改文件时可用 reload() 强制重读(桥也提供 /api/settings/reload)。
 - patch() 做深合并: {"rtc": {"mode": "customer"}} 只改 rtc.mode, 其他键不动。
 """
@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONF_PATH = pathlib.Path(os.environ.get("VIDU_CONF") or (ROOT / "config.json"))
 
 _lock = threading.Lock()
-_conf: dict | None = None
+_config: dict | None = None
 
 
 def _is_placeholder(v: str) -> bool:
@@ -66,23 +66,23 @@ def _migrate(conf: dict) -> dict:
 
 
 def load() -> dict:
-    global _conf
+    global _config
     with _lock:
-        if _conf is None:
-            _conf = _migrate(json.loads(CONF_PATH.read_text(encoding="utf-8")))
-        return _conf
+        if _config is None:
+            _config = _migrate(json.loads(CONF_PATH.read_text(encoding="utf-8")))
+        return _config
 
 
 def reload() -> dict:
-    global _conf
+    global _config
     with _lock:
-        _conf = _migrate(json.loads(CONF_PATH.read_text(encoding="utf-8")))
-        return _conf
+        _config = _migrate(json.loads(CONF_PATH.read_text(encoding="utf-8")))
+        return _config
 
 
-def save_conf(conf: dict) -> None:
+def save_config(conf: dict) -> None:
     """原子写 + 上一版留 .bak。"""
-    global _conf
+    global _config
     with _lock:
         bak = CONF_PATH.with_suffix(".json.bak")
         try:
@@ -93,7 +93,7 @@ def save_conf(conf: dict) -> None:
         tmp = CONF_PATH.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(conf, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(CONF_PATH)
-        _conf = conf
+        _config = conf
 
 
 def deep_merge(base: dict, updates: dict) -> dict:
@@ -110,7 +110,7 @@ def deep_merge(base: dict, updates: dict) -> dict:
 def patch(updates: dict) -> dict:
     """深合并更新并落盘, 返回合并后的完整配置。"""
     merged = deep_merge(load(), updates or {})
-    save_conf(merged)
+    save_config(merged)
     return merged
 
 

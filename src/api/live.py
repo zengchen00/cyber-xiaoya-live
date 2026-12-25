@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from .. import config as appconf
+from .. import config
 from .. import dm_router
 from . import deps
 from .deps import _credits_state, err
@@ -30,7 +30,7 @@ async def live_start(body: StartBody | None = None):
     try:
         return await deps.ENGINE.start((body.model_dump(exclude_none=True) if body else {}))
     except RuntimeError as e:
-        deps.ENGINE.tr_add("sys", f"启动失败: {e}")
+        deps.ENGINE.transcript_add("sys", f"启动失败: {e}")
         raise err(502, str(e)) from e
 
 
@@ -65,7 +65,7 @@ class RecordBody(BaseModel):
 @router.get("/api/record")
 async def record_get():
     """开关状态 + 当前场次的录播进度。开关取 config(下次连线生效), 进度取引擎实时状态。"""
-    conf = appconf.load().get("rtc") or {}
+    conf = config.load().get("rtc") or {}
     return {"enabled": bool(conf.get("managed_recording")),
             "record_dir": conf.get("record_dir") or "",
             "state": dict(deps.ENGINE.record)}
@@ -74,8 +74,8 @@ async def record_get():
 @router.post("/api/record")
 async def record_set(body: RecordBody):
     """开/关服务端录播。⚠ 建会话时才生效 —— 直播中切换要下一场才起作用。"""
-    appconf.patch({"rtc": {"managed_recording": bool(body.enabled)}})
-    conf = appconf.load().get("rtc") or {}
+    config.patch({"rtc": {"managed_recording": bool(body.enabled)}})
+    conf = config.load().get("rtc") or {}
     return {"ok": True, "enabled": bool(conf.get("managed_recording")),
             "note": "已保存；本场已连线的话，下一场生效"}
 
@@ -105,13 +105,13 @@ async def cmd_clear():
 @router.post("/api/cmd/stop")
 async def cmd_stop():
     """停止动作：清空队列 + type7 打断当前播报。"""
-    return await deps.ENGINE.act_interrupt()
+    return await deps.ENGINE.action_interrupt()
 
 
 @router.post("/api/act/interrupt")
-async def act_interrupt():
+async def action_interrupt():
     """⏹ 中断当前动作：清空待执行队列 + 停掉正在念的话（已在 Vidu 播的动作撤不回）。"""
     try:
-        return await deps.ENGINE.act_interrupt()
+        return await deps.ENGINE.action_interrupt()
     except Exception as e:                          # noqa: BLE001
         raise err(409, f"中断失败: {type(e).__name__}: {str(e)[:160]}") from e

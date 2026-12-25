@@ -19,7 +19,7 @@ import zlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src import config as appconf                 # noqa: E402
+from src import config                 # noqa: E402
 from src import rtc_tokens                        # noqa: E402
 from src.llm import SentenceStream, clean_for_speech, strip_think  # noqa: E402
 from src.tts import audio                         # noqa: E402
@@ -45,7 +45,7 @@ def check(name: str, cond: bool, detail: str = ""):
 
 def t_config():
     print("== 配置 ==")
-    c = appconf.load()
+    c = config.load()
     check("config.json 可读且是 dict", isinstance(c, dict))
     v = c.get("vidu") or {}
     import os
@@ -160,16 +160,16 @@ def t_audio():
 
 def t_body():
     print("== 会话请求体 ==")
-    eng = Engine.__new__(Engine)   # 不跑 __init__, 只借 _build_body
-    conf = appconf.load()
-    appconf.save_conf(conf)        # 确保驻留
-    body, extra = eng._build_body({"mode": "managed"})
+    engine = Engine.__new__(Engine)   # 不跑 __init__, 只借 _build_body
+    conf = config.load()
+    config.save_config(conf)        # 确保驻留
+    body, extra = engine._build_body({"mode": "managed"})
     check("managed: model/image/avatar/action 字段齐",
           body.get("model") in ("vidu-s2", "vidu-s1") and "managed_rtc" in body
           and ("image_uri" in body or "avatar_id" in body), json.dumps(body, ensure_ascii=False)[:120])
     check("managed 不带 customer_rtc", "customer_rtc" not in body)
     try:
-        body2, extra2 = eng._build_body({"mode": "customer"})
+        body2, extra2 = engine._build_body({"mode": "customer"})
     except RuntimeError as e:
         if "未配置" in str(e):
             print(f"  [skip] customer 模式请求体: {e}")
@@ -196,12 +196,12 @@ def t_signaling():
 
 def t_voices():
     print("== 音色预设库 ==")
-    eng = Engine.__new__(Engine)
-    voices = eng._voices()
+    engine = Engine.__new__(Engine)
+    voices = engine._voices()
     names = sorted(voices)
     print(f"      扫描到 {len(names)} 个 OmniVoice 可用音色: {names}")
     check("voices_dir 扫描出至少 1 个音色", len(names) >= 1)
-    cur = (appconf.load().get("tts") or {}).get("voice")
+    cur = (config.load().get("tts") or {}).get("voice")
     if cur:
         check(f"配置的默认音色 {cur} 存在", cur in voices)
 
@@ -247,7 +247,7 @@ def t_action_sched():
     import asyncio
     import collections
 
-    class FakeSig:
+    class FakeSignaling:
         def __init__(self):
             self.sent: list[str] = []
             self.interrupts = 0
@@ -256,50 +256,50 @@ def t_action_sched():
         async def interrupt(self): self.interrupts += 1
 
     def mk(gap_song, gap_all=0.0):
-        eng = Engine.__new__(Engine)
-        eng.phase, eng.sig = "live", FakeSig()
-        eng.transcript = TranscriptLog()
-        eng.blocklist = ActionBlocklist()
-        eng.vip = VipRegistry()
-        eng._song_playing = False
-        eng._act_last = 0.0
-        eng._act_last_text = ""
-        eng._act_q = collections.deque()
-        eng._act_task = None
-        eng._act_merged = 0
-        eng._act_dropped = 0
-        eng._choreo_enabled = False
-        eng.on_action_fire = None
-        eng._speak_task = None
-        eng._audio_owner = None
-        eng.manual_sends = collections.deque(maxlen=20)
-        eng._manual_log_path = None
-        eng._manual_log_count = 0
-        eng.live_id = ""
-        eng.transcripts = collections.deque(maxlen=20)
-        eng.tr_total = 0
-        # 配置桩: 桩 cmd/_act_drain 实际调用的 _act_gap_for(旧 _act_gap 只是兼容壳)
-        eng._act_gap_for = lambda text, source: (gap_song if eng._song_playing else gap_all)
-        return eng
+        engine = Engine.__new__(Engine)
+        engine.phase, engine.signaling = "live", FakeSignaling()
+        engine.transcript = TranscriptLog()
+        engine.blocklist = ActionBlocklist()
+        engine.vip = VipRegistry()
+        engine._song_playing = False
+        engine._action_last = 0.0
+        engine._action_last_text = ""
+        engine._action_q = collections.deque()
+        engine._action_task = None
+        engine._action_merged = 0
+        engine._action_dropped = 0
+        engine._choreography_enabled = False
+        engine.on_action_fire = None
+        engine._speak_task = None
+        engine._audio_owner = None
+        engine.manual_sends = collections.deque(maxlen=20)
+        engine._manual_log_path = None
+        engine._manual_log_count = 0
+        engine.live_id = ""
+        engine.transcripts = collections.deque(maxlen=20)
+        engine.transcript_total = 0
+        # 配置桩: 桩 cmd/_action_drain 实际调用的 _action_gap_for(旧 _action_gap 只是兼容壳)
+        engine._action_gap_for = lambda text, source: (gap_song if engine._song_playing else gap_all)
+        return engine
 
     async def run():
         # ① 非唱歌 + 默认 0 间隔 → 连发全部直通(尊重"取消动作冷却"的拍板)
         e = mk(6.0, 0.0)
         rs = [await e.cmd(t) for t in ("对镜头比心", "飞吻", "吃雪糕")]
         check("非唱歌连发: 直通不节流(默认零闸门)",
-              e.sig.sent == ["对镜头比心", "飞吻", "吃雪糕"]
-              and not any(r["deferred"] for r in rs), str(e.sig.sent))
+              e.signaling.sent == ["对镜头比心", "飞吻", "吃雪糕"]
+              and not any(r["deferred"] for r in rs), str(e.signaling.sent))
         # ② 唱歌中 → 第 1 条即时, 紧跟的 2 条被合并(最新优先)
         e = mk(6.0, 0.0)
         e._song_playing = True
         r1 = await e.cmd("对镜头比心")
         r2 = await e.cmd("飞吻")
         r3 = await e.cmd("吃雪糕")
-        check("唱歌中: 第 1 条即时发出", e.sig.sent == ["对镜头比心"] and r1["deferred"] is False,
-              str(e.sig.sent))
+        check("唱歌中: 第 1 条即时发出", e.signaling.sent == ["对镜头比心"] and r1["deferred"] is False,
+              str(e.signaling.sent))
         check("唱歌中: 连点被合并(deferred=true)",
               bool(r2["deferred"]) and bool(r3["deferred"]), f"{r2} {r3}")
-        check("唱歌中: 排队计数进 state(2 条入队)", e._act_merged == 2, str(e._act_merged))
+        check("唱歌中: 排队计数进 state(2 条入队)", e._action_merged == 2, str(e._action_merged))
         # ③ 间隔到期后按序补发(2026-10-19 起保序队列, 中间的 B 不再被丢)
         e2 = mk(0.3, 0.0)
         e2._song_playing = True
@@ -309,10 +309,10 @@ def t_action_sched():
         ok = False
         for _ in range(40):
             await asyncio.sleep(0.05)
-            if e2.sig.sent == ["A", "B", "C"]:
+            if e2.signaling.sent == ["A", "B", "C"]:
                 ok = True
                 break
-        check("节流到期按序补发(A→B→C)", ok, str(e2.sig.sent))
+        check("节流到期按序补发(A→B→C)", ok, str(e2.signaling.sent))
         # ④ 手动回调只在"真正发出"那一刻触发(特效/日志才和画面一致)
         e3 = mk(6.0, 0.0)
         e3._song_playing = True
@@ -325,13 +325,13 @@ def t_action_sched():
         e7 = mk(6.0, 0.0)
         g_all = Engine.__new__(Engine)
         g_all._song_playing = False
-        g_all._act_last_text = ""
-        g_all._act_q = collections.deque([(0, "任意动作", "auto")])
+        g_all._action_last_text = ""
+        g_all._action_q = collections.deque([(0, "任意动作", "auto")])
         g_song = Engine.__new__(Engine)
         g_song._song_playing = True
-        g_song._act_last_text = ""
-        g_song._act_q = collections.deque([(0, "任意动作", "auto")])
-        ga, gs = g_all._act_gap(), g_song._act_gap()
+        g_song._action_last_text = ""
+        g_song._action_q = collections.deque([(0, "任意动作", "auto")])
+        ga, gs = g_all._action_gap(), g_song._action_gap()
         print(f"      配置 action.song_action_gap_s={gs}s / action_gap_s={ga}s")
         check("唱歌窗口有节流(默认 6s, 可配 0 关)", gs >= 0, f"{gs}s")
         # 非唱歌档位由配置决定: 0=零闸门(用户 2026-10-16 拍板), 4=当前值(2026-10-17 预测性防护)

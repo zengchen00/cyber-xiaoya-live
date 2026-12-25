@@ -9,8 +9,8 @@ import time
 from fastapi import APIRouter, UploadFile
 from pydantic import BaseModel
 
-from .. import config as appconf
-from ..vidu import client as vu
+from .. import config
+from ..vidu import client as vidu_client
 from . import deps
 from .deps import ROOT, _configure_vu, err
 from .tts import _clean_upload_name
@@ -71,7 +71,7 @@ async def _upload_local(p: pathlib.Path) -> str:
     """本机图片 → 三步上传拿 ssupload 短链(平台才取得到)。"""
     _configure_vu()
     try:
-        return await vu.upload_bytes(p.read_bytes(), _ctype_of(p))
+        return await vidu_client.upload_bytes(p.read_bytes(), _ctype_of(p))
     except RuntimeError as e:
         raise err(502, f"参考图上传失败: {str(e)[:160]}") from e
 
@@ -97,7 +97,7 @@ async def _prepare_uri(it: PromptImage, idx: int) -> str:
         data, ctype = dec
         _configure_vu()
         try:
-            return await vu.upload_bytes(data, ctype)                # 转短链: 不受 WS 16MB 限制
+            return await vidu_client.upload_bytes(data, ctype)                # 转短链: 不受 WS 16MB 限制
         except RuntimeError as e:
             raise err(502, f"参考图上传失败: {str(e)[:160]}") from e
     # 本机文件路径(绝对路径 / UNC / file://) → 读盘上传
@@ -175,7 +175,7 @@ async def avatars_list():
     try:
         out, page = [], 0
         while page <= 4:
-            d = await vu.list_avatars(page, 100)
+            d = await vidu_client.list_avatars(page, 100)
             items = d.get("items") or d.get("avatars") or []
             out += [_avatar_item(it) for it in items]
             if len(items) < 100:
@@ -183,7 +183,7 @@ async def avatars_list():
             page += 1
     except RuntimeError as e:
         raise err(502, f"拉取资产失败: {str(e)[:200]}") from e
-    cur = appconf.load().get("avatar") or {}
+    cur = config.load().get("avatar") or {}
     return {"items": out,
             "current_avatar_id": str(cur.get("avatar_id") or ""),
             "current_image_uri": cur.get("image_uri") or ""}
@@ -202,9 +202,9 @@ async def avatars_upload(file: UploadFile):
         raise err(400, f"只收图片, 收到 {ctype}")
     _configure_vu()
     try:
-        uri = await vu.upload_bytes(data, ctype)
+        uri = await vidu_client.upload_bytes(data, ctype)
         name = _clean_upload_name(file.filename or "").rsplit(".", 1)[0][:20] or "我的形象"
-        created = await vu.create_avatar(uri, name)
+        created = await vidu_client.create_avatar(uri, name)
     except RuntimeError as e:
         raise err(502, f"建形象失败: {str(e)[:200]}") from e
     item = created.get("avatar") or created.get("item") or created
@@ -227,8 +227,8 @@ async def avatars_use(body: AvatarUseBody):
         patch["avatar"] = {"avatar_id": body.avatar_id.strip(), "image_uri": None}
     else:
         patch["avatar"] = {"avatar_id": None, "image_uri": body.image_uri.strip()}
-    appconf.patch(patch)
-    return {"ok": True, "avatar": appconf.load().get("avatar")}
+    config.patch(patch)
+    return {"ok": True, "avatar": config.load().get("avatar")}
 
 
 class AvatarDeleteBody(BaseModel):
@@ -239,7 +239,7 @@ class AvatarDeleteBody(BaseModel):
 async def avatars_delete(body: AvatarDeleteBody):
     _configure_vu()
     try:
-        await vu.delete_avatar(body.avatar_id.strip())
+        await vidu_client.delete_avatar(body.avatar_id.strip())
     except RuntimeError as e:
         raise err(502, f"删除失败: {str(e)[:200]}") from e
     return await avatars_list()

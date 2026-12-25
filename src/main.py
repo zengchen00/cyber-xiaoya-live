@@ -56,8 +56,8 @@ def main() -> int:
     ap.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
 
-    from . import config as appconf
-    conf = appconf.load()
+    from . import config
+    conf = config.load()
     port = args.port or int((conf.get("bridge") or {}).get("port", 8795))
     url = f"http://{args.host}:{port}/stage"
 
@@ -66,21 +66,21 @@ def main() -> int:
     print(f"  → {url}")
     print(f"  会话端点: https://{(conf.get('vidu') or {}).get('host') or 'api.vidu.cn'}  (组件版 /live/s_avatar/component)")
     print(f"  LLM    : {(conf.get('llm') or {}).get('base_url')}  {(conf.get('llm') or {}).get('model')}")
-    tts_conf = conf.get("tts") or {}
-    _prov = str(tts_conf.get("provider") or "omnivoice").strip().lower()
+    tts_config = conf.get("tts") or {}
+    _prov = str(tts_config.get("provider") or "omnivoice").strip().lower()
     if _prov in ("say", "macos"):
-        print(f"  TTS    : macOS say(本机)  音色={tts_conf.get('voice') or tts_conf.get('say_voice') or 'Tingting'}")
+        print(f"  TTS    : macOS say(本机)  音色={tts_config.get('voice') or tts_config.get('say_voice') or 'Tingting'}")
     elif _prov in ("edge", "edge-tts"):
-        print(f"  TTS    : edge-tts(微软在线)  音色={tts_conf.get('voice') or tts_conf.get('edge_voice') or '晓晓'}")
+        print(f"  TTS    : edge-tts(微软在线)  音色={tts_config.get('voice') or tts_config.get('edge_voice') or '晓晓'}")
     elif _prov in ("mlx", "mlx-audio"):
-        print(f"  TTS    : MLX OmniVoice(本机 Apple Silicon)  音色={tts_conf.get('voice') or 'mlx_default'}")
+        print(f"  TTS    : MLX OmniVoice(本机 Apple Silicon)  音色={tts_config.get('voice') or 'mlx_default'}")
     elif _prov in ("siliconflow", "cosyvoice", "sf"):
-        print(f"  TTS    : siliconflow(CosyVoice2)  音色={tts_conf.get('voice') or tts_conf.get('sf_voice') or 'bella'}")
+        print(f"  TTS    : siliconflow(CosyVoice2)  音色={tts_config.get('voice') or tts_config.get('sf_voice') or 'bella'}")
     elif _prov in ("bailian", "dashscope", "aliyun", "qwen-tts", "qwen3-tts", "modelstudio"):
-        print(f"  TTS    : bailian({tts_conf.get('bailian_model') or 'qwen3-tts-flash'})  "
-              f"音色={tts_conf.get('voice') or tts_conf.get('bailian_voice') or 'Cherry'}")
+        print(f"  TTS    : bailian({tts_config.get('bailian_model') or 'qwen3-tts-flash'})  "
+              f"音色={tts_config.get('voice') or tts_config.get('bailian_voice') or 'Cherry'}")
     else:
-        print(f"  TTS    : {tts_conf.get('omnivoice_base')}  音色={tts_conf.get('voice')}")
+        print(f"  TTS    : {tts_config.get('omnivoice_base')}  音色={tts_config.get('voice')}")
     print()
 
     if args.browser and not args.no_browser:

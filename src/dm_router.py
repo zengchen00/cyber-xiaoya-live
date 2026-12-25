@@ -89,7 +89,7 @@ AUTO_SOURCES = ("t0", "t2", "t2k", "trust")
 
 
 
-def _ts() -> str:
+def log_timestamp() -> str:
     """日志时间戳(2026-10-31): 出问题时要能按时间对账(此前业务日志没有时间)。"""
     return time.strftime("%H:%M:%S")
 
@@ -97,7 +97,7 @@ class DanmakuRouter:
     def __init__(self) -> None:
         self.engine = None
         self._fetch_names = None              # async () -> list[str] (桥注入)
-        self._conf_get = None                 # () -> dict (桥注入 appconf)
+        self._conf_get = None                 # () -> dict (桥注入 config)
         self._names: set[str] = set()         # 库内动作名(动态刷新)
         self._dict: dict[str, str] = {}       # 匹配词 → 发送文本
         self._aliases: dict[str, list[str]] = {}
@@ -118,8 +118,8 @@ class DanmakuRouter:
         self._inbox_dropped = 0               # 队列满被挤掉的条数(诊断)
         self._t2_skipped = 0                  # 因 T2 预算/无命中被跳过的条数(诊断)
         # ---- 过滤词表热读(外置 tools/dm-filter.json) ----
-        self._filt_mtime = -1.0
-        self._filt_data: dict = {}
+        self._filter_cache_mtime = -1.0
+        self._filter_cache: dict = {}
         # ── 指令流水(2026-10-14 用户要求: 画面中间偏右的"动作指令"特效) ──
         #    recent: 最近若干条"从弹幕里精简出来的指令"(含被闸门拦下/拒绝的), 供滚动展示
         #    last:   最近一次**真正执行**的动作(供高亮放大 + 小礼花)
@@ -170,7 +170,7 @@ class DanmakuRouter:
         asyncio.create_task(self._stats_save_loop())
         asyncio.create_task(self._inbox_worker())
 
-    def _conf(self) -> dict:
+    def _config(self) -> dict:
         try:
             c = dict(self._conf_get() or {})
         except Exception:
@@ -224,14 +224,14 @@ class DanmakuRouter:
 
     # ──────────── 过滤词表(外置 tools/dm-filter.json, 按 mtime 热读) ────────────
 
-    def _filt(self) -> dict:
+    def _filter_data(self) -> dict:
         """读 tools/dm-filter.json。任何失败都回落空 dict → 各 getter 用内置默认值,
         词表坏了绝不影响直播主链路。改文件即热生效(下一次取值), 不用重启桥。"""
         try:
             m = FILTER_PATH.stat().st_mtime
         except OSError:
             m = 0.0
-        if m != self._filt_mtime:
+        if m != self._filter_cache_mtime:
             data: dict = {}
             try:
                 if m:
@@ -239,29 +239,29 @@ class DanmakuRouter:
             except Exception as e:                       # noqa: BLE001
                 print(f"[dmcmd] 过滤词表读取失败(回落内置默认): {e}", flush=True)
                 data = {}
-            self._filt_data = data
-            self._filt_mtime = m
+            self._filter_cache = data
+            self._filter_cache_mtime = m
             self._rebuild_dict()                          # 静态外观集可能变了
-        return self._filt_data
+        return self._filter_cache
 
-    def _fw(self) -> list[str]:
-        raw = self._filt().get("prefilter_words") or PREFILTER_WORDS
+    def _prefilter_words(self) -> list[str]:
+        raw = self._filter_data().get("prefilter_words") or PREFILTER_WORDS
         return [str(x) for x in raw if str(x).strip()]
 
     def _prefixes(self) -> list[str]:
-        raw = self._filt().get("prefixes") or PREFIXES
+        raw = self._filter_data().get("prefixes") or PREFIXES
         return [str(x) for x in raw if str(x).strip()]
 
     def _tails(self) -> list[str]:
-        raw = self._filt().get("tail_words") or TAIL_WORDS
+        raw = self._filter_data().get("tail_words") or TAIL_WORDS
         return [str(x) for x in raw if str(x).strip()]
 
     def _statics(self) -> list[str]:
-        raw = self._filt().get("static_names") or STATIC_NAMES
+        raw = self._filter_data().get("static_names") or STATIC_NAMES
         return [str(x) for x in raw if str(x).strip()]
 
     def _redlines(self) -> list[re.Pattern]:
-        raw = self._filt().get("redline") or REDLINE_RES
+        raw = self._filter_data().get("redline") or REDLINE_RES
         out: list[re.Pattern] = []
         for p in raw:
             try:
@@ -270,8 +270,8 @@ class DanmakuRouter:
                 continue
         return out or [re.compile(p) for p in REDLINE_RES]
 
-    def _match_cfg(self) -> dict:
-        m = self._filt().get("match") or {}
+    def _match_config(self) -> dict:
+        m = self._filter_data().get("match") or {}
         try:
             return {"min_key": int(m.get("substring_min_key_len", 3)),
                     "max_chars": int(m.get("substring_max_sentence_chars", 12)),
@@ -279,8 +279,8 @@ class DanmakuRouter:
         except Exception:                                # noqa: BLE001
             return {"min_key": 3, "max_chars": 12, "min_ratio": 0.5}
 
-    def _composite_cfg(self) -> dict:
-        c = self._filt().get("composite") or {}
+    def _composite_config(self) -> dict:
+        c = self._filter_data().get("composite") or {}
         try:
             return {"enabled": bool(c.get("enabled", True)),
                     "min_actions": max(2, int(c.get("min_actions", 2))),
@@ -289,8 +289,8 @@ class DanmakuRouter:
         except Exception:                                # noqa: BLE001
             return {"enabled": True, "min_actions": 2, "max_actions": 3, "max_chars": 48}
 
-    def _prop_cfg(self) -> dict:
-        return self._filt().get("prop_wrap") or {}
+    def _prop_config(self) -> dict:
+        return self._filter_data().get("prop_wrap") or {}
 
     # ──────────── 归一化 / T0 ────────────
 
@@ -326,7 +326,7 @@ class DanmakuRouter:
         2026-10-19 再加约束: 子串命中还要满足「整句够短」或「命中片段占整句够大」,
         否则「拿出手机看看我小蛋糕」这种长句会被"小蛋糕"骗走。"""
         try:
-            cfg = self._match_cfg()
+            cfg = self._match_config()
             n = self._normalize(content)
             if not n:
                 return None
@@ -424,7 +424,7 @@ class DanmakuRouter:
         """① 复合指令直通(2026-10-19): 一句里要 ≥2 个不同动作 → 整句原样交给 Vidu。
         原来 T0 只会挑最长的一个命中、T2 又只许输出单条, 所以「先戴墨镜再涂口红」必丢一半。"""
         try:
-            cfg = self._composite_cfg()
+            cfg = self._composite_config()
             if not cfg["enabled"]:
                 return None
             clean = self._strip_shell(content)
@@ -472,7 +472,7 @@ class DanmakuRouter:
     def _prop_rewrite(self, text: str) -> str | None:
         """② 道具安全包装(2026-10-19 用户拍板): 武器类道具一律改成「玩具X」再发 Vidu,
         观众看到的是表演感、Vidu 也能正常出画面; 真实暴力语境(打/杀/射/砍)不包装, 交给红线。"""
-        cfg = self._prop_cfg()
+        cfg = self._prop_config()
         pat = cfg.get("pattern") or ""
         if not pat:
             return None
@@ -532,7 +532,7 @@ class DanmakuRouter:
           · words            → **任何来源**都不做(站起来/腿: 安全与平台风险)
           · auto_only_words  → **只拦弹幕自动触发**; 手点面板/直发输入框照常执行
                                 (舌头类: 别被观众带节奏, 自己想吐舌就吐)"""
-        b = self._filt().get("block_commands") or {}
+        b = self._filter_data().get("block_commands") or {}
         if not b.get("enabled", True):
             return []
         out = [str(w) for w in (b.get("words") or []) if str(w).strip()]
@@ -548,7 +548,7 @@ class DanmakuRouter:
             return None
         _src = str(source or "").lower()
         # 2026-11-01 用户要求: 操作者自己发起的通道(手点/直发/贵宾/编排)不做词表过滤
-        _exempt = [str(x).lower() for x in ((self._filt().get("block_commands") or {}).get("exempt_sources") or [])]
+        _exempt = [str(x).lower() for x in ((self._filter_data().get("block_commands") or {}).get("exempt_sources") or [])]
         if _src in _exempt:
             return None
         is_manual = _src in MANUAL_SOURCES
@@ -558,7 +558,7 @@ class DanmakuRouter:
         return None
 
     def _cooled(self) -> bool:
-        cd = self._conf()["cooldown_s"]
+        cd = self._config()["cooldown_s"]
         return (_now() - self._last_fire) >= cd
 
     async def do_fire(self, text: str, source: str, user: str = "") -> bool:
@@ -569,11 +569,11 @@ class DanmakuRouter:
         # 🚫 黑名单最先判(2026-10-20): 「站起来」这类不管从 T0/T2/复合/确认条来, 一律不进 Vidu
         if (bw := self.blocked(text, source)) or self.blocked(self._normalize(text), source):
             self._feed_add("blocked", text, "", source)
-            print(f"[dmcmd {_ts()}] 🚫 动作已屏蔽({source}): '{text}' ← 黑名单 '{bw or text}'", flush=True)
+            print(f"[dmcmd {log_timestamp()}] 🚫 动作已屏蔽({source}): '{text}' ← 黑名单 '{bw or text}'", flush=True)
             return False
         if (hit := self._redlined(text)) or self._redlined(self._normalize(text)):
             self._feed_add("blocked", text, "", source)
-            print(f"[dmcmd {_ts()}] 红线拦截({source}): '{text}' ← 命中 '{hit}'", flush=True)
+            print(f"[dmcmd {log_timestamp()}] 红线拦截({source}): '{text}' ← 命中 '{hit}'", flush=True)
             return False
         canon = self.canonical(text)
         # ⭐ 同动作递增窗口(2026-10-13 引入, 2026-10-14 用户拍板收紧)——
@@ -582,7 +582,7 @@ class DanmakuRouter:
         #    第 1-2 次 12s → 第 3-5 次 60s → 之后 180s。只限自动源; 手动永久豁免。
         if source not in MANUAL_SOURCES:
             n = int(self._fire_count.get(canon, 0))
-            w = self._conf()["same_action_windows"]
+            w = self._config()["same_action_windows"]
             win = w[0] if n < 2 else (w[1] if n < 5 else w[2])
             if (_now() - float(self._fire_hist.get(canon, 0))) < win:
                 self._feed_add("blocked", text, canon, source)
@@ -591,7 +591,7 @@ class DanmakuRouter:
                 return False
         if source not in MANUAL_SOURCES and not self._cooled():
             self._feed_add("blocked", text, canon, source)
-            print(f"[dmcmd {_ts()}] 冷却中丢弃({source}): '{text}'", flush=True)
+            print(f"[dmcmd {log_timestamp()}] 冷却中丢弃({source}): '{text}'", flush=True)
             return False
         try:
             await self.engine.cmd(text, source, user=user)      # 带上来源: t0/t0c/t0p/t2/trust/confirm 一眼可查
@@ -605,7 +605,7 @@ class DanmakuRouter:
         self._fire_count[canon] = int(self._fire_count.get(canon, 0)) + 1
         self.count(text)
         self._feed_add("fire", text, canon, source)      # 特效: 高亮放大 + 小礼花
-        print(f"[dmcmd {_ts()}] ✅ 触发({source}): {text}", flush=True)
+        print(f"[dmcmd {log_timestamp()}] ✅ 触发({source}): {text}", flush=True)
         return True
 
     def fire_async(self, text: str, source: str, user: str = "") -> None:
@@ -629,7 +629,7 @@ class DanmakuRouter:
         if canon:
             self._last_fired_text = canon
             self._feed_add("fire", text, canon, "manual")   # 手点也让特效亮一下
-            print(f"[dmcmd {_ts()}] 🖐 手动直发(不入冷却/不升级窗口): {canon}", flush=True)
+            print(f"[dmcmd {log_timestamp()}] 🖐 手动直发(不入冷却/不升级窗口): {canon}", flush=True)
 
     # ──────────── T2 编译器 ────────────
 
@@ -659,8 +659,8 @@ class DanmakuRouter:
     async def _t2(self, content: str) -> dict | None:
         llm = {}
         try:
-            from . import config as appconf          # 延迟导入, 便于离线单测
-            llm = appconf.load().get("llm") or {}
+            from . import config          # 延迟导入, 便于离线单测
+            llm = config.load().get("llm") or {}
         except Exception:
             pass
         from .llm import resolve_key, default_base, default_model, thinking_extra
@@ -674,7 +674,7 @@ class DanmakuRouter:
             "messages": [{"role": "system", "content": self._compiler_prompt()},
                          {"role": "user", "content": (content or "")[:200]}],
             "stream": False, "temperature": 0.2, "max_tokens": 200,
-            **thinking_extra(llm, False),
+            **thinking_extra(llm, enabled=False),
         }
         async with self._t2_sem:
             async with httpx.AsyncClient(verify=_VERIFY, timeout=httpx.Timeout(25.0)) as cli:
@@ -711,7 +711,7 @@ class DanmakuRouter:
         # 0a) 🚫 动作黑名单(2026-10-20): 「站起来」这类整句直接挡, 连复合/道具都不必再判
         if (bw := self.blocked(content, "t0")):
             self._feed_add("blocked", content, "", "t0")
-            print(f"[dmcmd {_ts()}] 🚫 动作已屏蔽: '{content[:30]}' ← 黑名单 '{bw}'", flush=True)
+            print(f"[dmcmd {log_timestamp()}] 🚫 动作已屏蔽: '{content[:30]}' ← 黑名单 '{bw}'", flush=True)
             return ("blocked", False)
         # 0) 红线先挡整句(真实暴力/政治/脱衣类): 后面的包装/编译都不必再猜
         if (hit := self._redlined(content)):
@@ -736,7 +736,7 @@ class DanmakuRouter:
         # 预筛: 不像指令就当闲聊, 不花 T2
         # ⚠ 2026-10-19 把这步挪到 T0 **之后**: T0 免费且更准, 而"比个心/歪头笑"这类
         #   说法并不含预筛词表里的字面词, 先预筛会把它们误判成闲聊丢掉。
-        if not any(w in content for w in self._fw()) and not SHELL_RE.search(content):
+        if not any(w in content for w in self._prefilter_words()) and not SHELL_RE.search(content):
             return ("none", False)
         if not allow_t2:
             return ("defer", False)
@@ -761,7 +761,7 @@ class DanmakuRouter:
         # 就直发(t2k)"打开导致几乎不弹确认, 已回退)。防刷屏由 suggest() 的
         # 合并×N / 限速 / 刚做过抑制 / 信任学习 / 递增窗口负责, 不靠"少问"。
         canon = self.canonical(text)
-        if self._conf()["mode"] == "confirm":
+        if self._config()["mode"] == "confirm":
             self.suggest(nick, content, canon, "T2")
         else:
             await self.do_fire(canon, "t2", nick)
@@ -878,14 +878,14 @@ class DanmakuRouter:
     # ──────────── 开关 / 状态 ────────────
 
     def set_config(self, enabled: bool | None = None, mode: str | None = None) -> dict:
-        from . import config as appconf
+        from . import config
         patch: dict = {}
         if enabled is not None:
             patch["enabled"] = bool(enabled)
         if mode in ("confirm", "auto"):
             patch["mode"] = mode
         if patch:
-            appconf.patch({"danmaku_cmd": patch})
+            config.patch({"danmaku_cmd": patch})
         return self.state()
 
     # ──────────── 弹幕指令队列(最新优先, 5s 一跳) ────────────
@@ -895,7 +895,7 @@ class DanmakuRouter:
         2026-10-13: 指令读取太频繁 → 排队节流, LLM 调用同步大降。
         2026-10-19: 单槽"最新覆盖"改为队列 —— 洪峰里 8 条指令不再只剩最后 1 条活着;
         全扫阶段只跑 T0(免费), 每拍最多 1 条走 T2(有预算, 超出的计数丢弃)。"""
-        if not self._conf()["enabled"]:
+        if not self._config()["enabled"]:
             return
         if len(self._inbox) >= (self._inbox.maxlen or 8):
             self._inbox_dropped += 1
@@ -909,7 +909,7 @@ class DanmakuRouter:
 
     async def _inbox_worker(self) -> None:
         while True:
-            await asyncio.sleep(self._conf()["read_interval_s"])
+            await asyncio.sleep(self._config()["read_interval_s"])
             try:
                 items = self._drain_inbox()
                 if not items:
@@ -934,7 +934,7 @@ class DanmakuRouter:
                 print(f"[dmcmd] 队列 worker 异常: {e}", flush=True)
 
     def state(self) -> dict:
-        c = self._conf()
+        c = self._config()
         return {"enabled": c["enabled"], "mode": c["mode"], "cooldown_s": c["cooldown_s"],
                 "read_interval_s": c["read_interval_s"],
                 "same_action_windows": c["same_action_windows"],
@@ -943,7 +943,7 @@ class DanmakuRouter:
                 # 2026-10-19 新增: 队列/预算可视 + 两个新通道是否开着
                 "inbox_depth": len(self._inbox), "inbox_dropped": self._inbox_dropped,
                 "t2_skipped": self._t2_skipped,
-                "composite": self._composite_cfg(), "prop_wrap_on": bool(self._prop_cfg().get("pattern"))}
+                "composite": self._composite_config(), "prop_wrap_on": bool(self._prop_config().get("pattern"))}
 
 
 router = DanmakuRouter()

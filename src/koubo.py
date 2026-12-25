@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import config as appconf
+from . import config
 from .tts import audio as tts_audio
 from .tts import provider_name as tts_provider
 from .tts import voices as tts_voices
@@ -72,7 +72,7 @@ def save(st: dict) -> None:
     STORE.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def _seg(i: int) -> dict:
+def _segment(i: int) -> dict:
     return {"id": f"s{i:02d}", "text": "", "takes": [], "selected": None,
             "action": "", "status": ""}
 
@@ -181,7 +181,7 @@ def _renumber(st: dict) -> None:
 
 # ── TTS ──────────────────────────────────────────────────────────────────────
 def _preset() -> dict:
-    c = appconf.load().get("tts") or {}
+    c = config.load().get("tts") or {}
     if tts_provider(c) != "omnivoice":
         return ENGINE._voice_preset()
     voices = tts_voices(c)
@@ -191,7 +191,7 @@ def _preset() -> dict:
     return voices[name]
 
 
-def _wav_dur(path: pathlib.Path) -> float:
+def _wav_duration(path: pathlib.Path) -> float:
     try:
         with wave.open(str(path), "rb") as w:
             return w.getnframes() / float(w.getframerate())
@@ -214,7 +214,7 @@ async def _do_tts(seg: dict) -> dict:
         if not pcm:
             raise RuntimeError("语音引擎未返回音频")
         dst.write_bytes(tts_audio.wav_bytes(pcm))
-    take = {"file": name, "dur": round(_wav_dur(dst), 2), "ts": time.time()}
+    take = {"file": name, "dur": round(_wav_duration(dst), 2), "ts": time.time()}
     seg.setdefault("takes", []).append(take)
     seg["selected"] = len(seg["takes"]) - 1
     return take
@@ -222,9 +222,9 @@ async def _do_tts(seg: dict) -> dict:
 
 # ── LLM 动作指令(DeepSeek / 百炼 通用) ────────────────────────────────────────
 async def _gen_action(text: str) -> str:
-    from . import llm as llmmod
-    c = (appconf.load().get("llm") or {})
-    key = llmmod.resolve_key(c)
+    from . import llm
+    c = (config.load().get("llm") or {})
+    key = llm.resolve_key(c)
     if not key:
         raise RuntimeError("LLM key 找不到(key_file/key_env/DASHSCOPE_API_KEY)")
     prompt = (
@@ -234,14 +234,14 @@ async def _gen_action(text: str) -> str:
         f"台词：{text}"
     )
     body = {
-        "model": c.get("model") or llmmod.default_model(c),
+        "model": c.get("model") or llm.default_model(c),
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.8,
         "max_tokens": 120,
-        **llmmod.thinking_extra(c, False),
+        **llm.thinking_extra(c, enabled=False),
     }
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-    url = (c.get("base_url") or llmmod.default_base(c)).rstrip("/") + "/chat/completions"
+    url = (c.get("base_url") or llm.default_base(c)).rstrip("/") + "/chat/completions"
     async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=120.0)) as cli:
         r = await cli.post(url, headers=headers, json=body)
         if r.status_code >= 400:
@@ -305,7 +305,7 @@ async def kb_split(body: SplitBody):
     parts = split_text(st.get("text") or "", int(st.get("max_chars") or 60))
     st["segments"] = []
     for i, t in enumerate(parts, 1):
-        s = _seg(i)
+        s = _segment(i)
         s["text"] = t
         st["segments"].append(s)
     save(st)
@@ -364,7 +364,7 @@ async def kb_split_seg(body: SplitSegBody):
     st["segments"][i]["text"] = left
     st["segments"][i]["takes"] = []
     st["segments"][i]["selected"] = None
-    new = _seg(i + 2)
+    new = _segment(i + 2)
     new["text"] = right
     st["segments"].insert(i + 1, new)
     _renumber(st)
@@ -485,7 +485,7 @@ def _take_path(seg: dict) -> pathlib.Path:
     return p
 
 
-async def _decode_seg(seg: dict) -> bytes:
+async def _decode_segment(seg: dict) -> bytes:
     """把一段 wav 解码成 Vidu 要的 PCM（24k s16le mono），供预解码队列使用。"""
     p = _take_path(seg)
     loop = asyncio.get_running_loop()
@@ -493,7 +493,7 @@ async def _decode_seg(seg: dict) -> bytes:
 
 
 async def _play_one(seg: dict) -> None:
-    pcm = await _decode_seg(seg)
+    pcm = await _decode_segment(seg)
     await ENGINE.say_pcm(pcm, script=seg.get("text") or "", label=seg["id"])
 
 
@@ -549,7 +549,7 @@ async def kb_play_all(body: PlayBody):
             if not segs:
                 return
             # 预解码第一段
-            pcm = await _decode_seg(segs[0])
+            pcm = await _decode_segment(segs[0])
             for i, seg in enumerate(segs):
                 if load().get("stop"):
                     break
@@ -570,7 +570,7 @@ async def kb_play_all(body: PlayBody):
                 # 当前段还在播时，后台预解码下一段（切换不再等解码）
                 next_task = None
                 if i + 1 < len(segs):
-                    next_task = asyncio.create_task(_decode_seg(segs[i + 1]))
+                    next_task = asyncio.create_task(_decode_segment(segs[i + 1]))
                 await _wait_speech_done()
                 if not load().get("stop"):
                     if ok:
@@ -616,7 +616,6 @@ async def kb_audio(name: str):
     if not p.is_file():
         raise HTTPException(404, "not found")
     return FileResponse(p, media_type="audio/wav")
-
 
 
 
