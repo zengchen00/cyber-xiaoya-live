@@ -130,21 +130,21 @@ class GiftMixin:
             self._gift_count += 1
             self.llm.reset_turns()          # 有人送礼 → 记忆倒计时回满(假计数, 不动真实 history)
         try:
-            vc = self._vip_cfg()
+            vc = self.vip.config()
             unit = int(val / num) if num else int(val)
             if vc["enabled"] and unit > vc["threshold_diamond"]:
-                key = self._vip_key(nick)
+                key = self.vip.key(nick)
                 if key:
-                    self._vip_touch(nick=nick, spent=unit)
-                    cd = float(self._vip_cooldown.get(key) or 0)
+                    self.vip.touch(nick=nick, spent=unit)
+                    cd = float(self.vip.cooldown.get(key) or 0)
                     if now >= cd:
-                        self._vip_cooldown[key] = now + vc["cooldown_s"]
+                        self.vip.cooldown[key] = now + vc["cooldown_s"]
                         act = vc["template"].replace("{item}", item)
                         print(f"[vip] ⭐ {nick} 送「{item}」单价 {unit} 钻 > {vc['threshold_diamond']}"
                               f" → 贵宾动作: {act}", flush=True)
                         try:
                             await self.cmd(act, source="vip", user=nick)
-                            self._vip_actions += 1
+                            self.vip.actions += 1
                         except Exception as e:           # noqa: BLE001
                             print(f"[vip] 动作发送失败: {e}", flush=True)
                     else:

@@ -1,4 +1,4 @@
-"""专属会员欢迎 + 99 钻贵宾登记/冷却。
+"""专属会员欢迎(99 钻贵宾登记已抽到 vip_registry.VipRegistry)。
 
 Engine 的领域组成部分(mixin): 共享状态在 core.Engine.__init__,
 方法体自原 src/engine.py 原样搬移, 行为不变。
@@ -6,7 +6,6 @@ Engine 的领域组成部分(mixin): 共享状态在 core.Engine.__init__,
 from __future__ import annotations
 
 import asyncio
-import time
 
 
 from .. import config as appconf
@@ -74,48 +73,3 @@ class MembershipMixin:
                 self._safe_say_text(line, display_text=line))
         except Exception as e:                               # noqa: BLE001
             print(f"[patron] 欢迎词播报失败: {e}", flush=True)
-
-    def _vip_cfg(self) -> dict:
-        g = (appconf.load().get("gift_vip") or {})
-        def _f(k, d):
-            try:
-                return float(g.get(k, d))
-            except Exception:                            # noqa: BLE001
-                return float(d)
-        return {
-            "enabled": bool(g.get("enabled", True)),
-            "threshold_diamond": int(_f("threshold_diamond", 99)),
-            "cooldown_s": _f("cooldown_s", 30),
-            "template": str(g.get("template") or '拿出一个"{item}"玩具，对着镜头展示并用脸颊贴贴'),
-        }
-
-    @staticmethod
-    def _vip_key(nick: str = "", uid: str = "") -> str:
-        return (str(uid or "").strip() or str(nick or "").strip())
-
-    def _vip_touch(self, nick: str = "", uid: str = "", spent: int = 0) -> str:
-        """把这个人记进本场贵宾名单(按最近一次达标时间 MRU)。返回 key。"""
-        k = self._vip_key(nick, uid)
-        if not k:
-            return ""
-        cur = self._vip_users.get(k) or {"nick": nick or k, "at": 0.0, "spent": 0, "count": 0}
-        cur["at"] = time.time()
-        cur["spent"] = int(cur.get("spent") or 0) + int(spent or 0)
-        cur["count"] = int(cur.get("count") or 0) + 1
-        cur["nick"] = nick or cur.get("nick") or k
-        self._vip_users[k] = cur
-        return k
-
-    def _is_vip(self, user: str = "") -> bool:
-        u = str(user or "").strip()
-        if not u:
-            return False
-        if u in self._vip_users:
-            return True
-        return any(v.get("nick") == u for v in self._vip_users.values())
-
-    def _vip_list(self) -> list[dict]:
-        """本场贵宾名单, 按最近一次达标时间倒序(MRU)。"""
-        items = sorted(self._vip_users.values(), key=lambda v: v.get("at") or 0, reverse=True)
-        return [{"nick": v.get("nick"), "spent": v.get("spent"), "count": v.get("count"),
-                 "ago_s": round(time.time() - (v.get("at") or 0), 1)} for v in items]

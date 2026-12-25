@@ -94,7 +94,7 @@ class ChoreographyMixin:
                     if not self._choreo_enabled or self.phase != "live" or not self._ws_ok():
                         break
                     text = str(st.get("cmd") or "").strip()
-                    if (bw := self._blocked_cmd(text, "choreo")):
+                    if (bw := self.blocklist.blocked(text, "choreo")):
                         print(f"[choreo] 🚫 跳过被屏蔽动作: {text} ← '{bw}'", flush=True)
                         continue
                     # 2026-11-01: Vidu 一条动作动画 3~5 秒。发太快会在 Vidu 侧排队,

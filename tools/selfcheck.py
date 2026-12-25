@@ -25,6 +25,9 @@ from src.llm import SentenceStream, clean_for_speech, strip_think  # noqa: E402
 from src.tts import audio                         # noqa: E402
 from src.vidu import signaling                    # noqa: E402
 from src.engine import Engine                     # noqa: E402
+from src.engine.action_blocklist import ActionBlocklist  # noqa: E402
+from src.engine.transcript import TranscriptLog   # noqa: E402
+from src.engine.vip_registry import VipRegistry   # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -243,6 +246,9 @@ def t_action_sched():
     def mk(gap_song, gap_all=0.0):
         eng = Engine.__new__(Engine)
         eng.phase, eng.sig = "live", FakeSig()
+        eng.transcript = TranscriptLog()
+        eng.blocklist = ActionBlocklist()
+        eng.vip = VipRegistry()
         eng._song_playing = False
         eng._act_last = 0.0
         eng._act_pending = None

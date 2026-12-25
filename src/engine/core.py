@@ -24,6 +24,9 @@ from .. import config as appconf
 from .. import llm as llmmod
 from ..tts import build as build_tts
 from ..vidu import signaling
+from .action_blocklist import ActionBlocklist
+from .transcript import TranscriptLog
+from .vip_registry import VipRegistry
 from .session import SessionMixin
 from .recording import RecordingMixin
 from .audio_feed import AudioFeedMixin
@@ -72,8 +75,7 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
         self.caption_lines: list[str] = []   # 整首歌词行列表(音乐软件式滚动面板用)
         self.caption_idx = -1                # 当前行号(-1=歌名/前奏)
         # ---- 字幕 ----
-        self.transcripts: collections.deque = collections.deque(maxlen=400)
-        self.tr_total = 0
+        self.transcript = TranscriptLog()
         # ---- 弹幕队列(每 read_interval_ms 挑最新一条: 复读 → LLM 完整回答 → 下一条) ----
         # 2026-10-20 弹幕合并(用户拍板): 普通弹幕不再"只留最新一条", 改窗口队列 ——
         # 每拍把窗口内多条一起喂 LLM, **只复读其中 1 条**(优先提问那条), 一次回答覆盖多条。
@@ -102,6 +104,7 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
         # 默认只在唱歌窗口生效(song_action_gap_s=6, 0=关); 非唱歌时保持原样"零闸门"。
         # ⚠ 曾经还做过"歌结束补发 type7 复位", 2026-10-16 晚用户澄清"歌一停就不会再循环
         #   做同一个动作"→ 症状不存在, 已撤掉(别发多余信号)。
+        self.blocklist = ActionBlocklist()
         self._act_last = 0.0             # 上次**真正发出**动作的时刻(loop.time)
         # 2026-10-19 用户实测反馈: 「把头发别到耳朵后」+「凑近看弹幕」两秒内连着做最像人。
         # 所以节流不再是"一律 4s", 而是**按动作区分** + 保序队列(见 _act_gap_for):
@@ -120,9 +123,7 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
         self._patron_welcomed: set[str] = set()
         self._patron_welcomes = 0
         # ── 99 钻贵宾(2026-11-01 用户拍板): 本场有效, MRU 排序, 30s 冷却 ──
-        self._vip_users: dict[str, dict] = {}      # key(nick或uid) → {nick, at, spent, count}
-        self._vip_cooldown: dict[str, float] = {}  # key → 下次可触发的 time.time
-        self._vip_actions = 0                      # 本场触发过几次贵宾动作(诊断)
+        self.vip = VipRegistry()
         self._choreo_enabled = False
         self._choreo_cfg: dict = {}
         self._choreo_cfg_mtime = -1.0
@@ -184,9 +185,24 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
     # ============ 字幕 ============
 
     def tr_add(self, role: str, text: str) -> None:
-        self.tr_total += 1
-        self.transcripts.append({"i": self.tr_total, "role": role,
-                                 "text": text, "ts": time.time()})
+        self.transcript.add(role, text)
+
+    # 兼容旧字段: 测试/旧代码直接读写 engine.transcripts / engine.tr_total。
+    @property
+    def transcripts(self) -> collections.deque:
+        return self.transcript.entries
+
+    @transcripts.setter
+    def transcripts(self, value: collections.deque) -> None:
+        self.transcript.entries = value
+
+    @property
+    def tr_total(self) -> int:
+        return self.transcript.total
+
+    @tr_total.setter
+    def tr_total(self, value: int) -> None:
+        self.transcript.total = value
 
     # ============ 连线存活判据 / 上报护栏 ============
     #
@@ -278,9 +294,9 @@ class Engine(SessionMixin, RecordingMixin, AudioFeedMixin, ChatSpeechMixin, Play
                 "count": self._patron_welcomes,
             },
             "vip": {                               # 99 钻贵宾(本场)
-                "threshold_diamond": self._vip_cfg()["threshold_diamond"],
-                "actions": self._vip_actions,
-                "list": self._vip_list(),
+                "threshold_diamond": self.vip.config()["threshold_diamond"],
+                "actions": self.vip.actions,
+                "list": self.vip.list(),
             },
             "acts": {                              # 动作通道诊断(2026-11-01):
                 "queued": len(self._act_q),        #  队列里还压着几条(>0 = 发得比 Vidu 演得快)

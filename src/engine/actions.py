@@ -6,7 +6,6 @@ Engine 的领域组成部分(mixin): 共享状态在 core.Engine.__init__,
 from __future__ import annotations
 
 import asyncio
-import json
 import time
 
 
@@ -19,64 +18,7 @@ class ActionMixin:
 
     # ── 动作指令调度器(2026-10-16): 唱歌窗口节流 + 最新优先合并 ──
 
-    # ── 🚫 动作黑名单(2026-10-20 用户要求屏蔽"站起来"这类) ──
-    # 与 dm_router 共用同一份 tools/dm-filter.json 的 block_commands; 按 mtime 热读,
-    # 改文件不用重启桥。这里拦的是**手动路径**(面板手点/直发输入框/随机表演)。
-    _BLOCK_CACHE: dict = {"mtime": -1.0, "words": []}
-
-    def _block_exempt_sources(self) -> list[str]:
-        """哪些来源豁免词表过滤(2026-11-01 用户拍板): 你本人发起的通道不过滤。
-        红线(政治/色情/暴力)不在词表里, 仍然照拦。"""
-        fp = PROJECT_ROOT / "tools" / "dm-filter.json"
-        try:
-            d = json.loads(fp.read_text(encoding="utf-8"))
-            b = d.get("block_commands") or {}
-            return [str(x).lower() for x in (b.get("exempt_sources") or [])]
-        except Exception:                                # noqa: BLE001
-            return ["manual", "confirm", "vip", "choreo"]
-
-    def _block_words(self) -> tuple[list[str], list[str]]:
-        """返回 (全来源都拦, 只拦弹幕自动触发的)。
-        全来源 = 站起来/腿这类(安全问题); 只管自动 = 舌头类(别被观众带节奏, 手点照做)。"""
-        fp = PROJECT_ROOT / "tools" / "dm-filter.json"
-        try:
-            m = fp.stat().st_mtime
-        except OSError:
-            return ([], [])
-        c = self._BLOCK_CACHE
-        if c["mtime"] != m:
-            allw: list[str] = []
-            autow: list[str] = []
-            try:
-                d = json.loads(fp.read_text(encoding="utf-8"))
-                b = d.get("block_commands") or {}
-                if b.get("enabled", True):
-                    allw = [str(w) for w in (b.get("words") or []) if str(w).strip()]
-                    autow = [str(w) for w in (b.get("auto_only_words") or []) if str(w).strip()]
-            except Exception:                                # noqa: BLE001
-                allw, autow = [], []
-            c["mtime"], c["words"] = m, allw
-            c["auto"] = autow
-        return (c["words"], c.get("auto") or [])
-
-    def _blocked_cmd(self, text: str, source: str = "manual") -> str | None:
-        """source: manual/random(用户发起) 只受"全来源"清单约束;
-        auto(弹幕自动) 还受 auto_only_words 约束。"""
-        t = (text or "").strip()
-        if not t:
-            return None
-        _src = str(source or "").lower()
-        if _src in self._block_exempt_sources():
-            return None
-        allw, autow = self._block_words()
-        for w in allw:
-            if w in t:
-                return w
-        if str(source or "").lower() not in ("manual", "confirm", "random"):
-            for w in autow:
-                if w in t:
-                    return w
-        return None
+    # 🚫 动作黑名单已抽到 action_blocklist.ActionBlocklist(self.blocklist)。
 
     def _act_cfg(self) -> dict:
         """动作调度参数(2026-10-19 改为按动作区分)。
@@ -177,7 +119,7 @@ class ActionMixin:
                     await asyncio.sleep(min(wait, 0.25))       # 分片睡: 歌一结束立刻补发
                     continue
                 self._act_q.popleft()
-                if (bw := self._blocked_cmd(text, source)):
+                if (bw := self.blocklist.blocked(text, source)):
                     print(f"[dmcmd] 🚫 队列里这条已屏蔽, 丢弃: {text} ← '{bw}'", flush=True)
                     continue
                 if not self._ws_ok():
@@ -213,7 +155,7 @@ class ActionMixin:
         text = (text or "").strip()
         if not text:
             raise RuntimeError("text 为空")
-        if (bw := self._blocked_cmd(text, source)):
+        if (bw := self.blocklist.blocked(text, source)):
             print(f"[dmcmd] 🚫 已屏蔽的动作(不入 Vidu): {text} ← '{bw}'", flush=True)
             raise RuntimeError(f"这个动作已被屏蔽（命中黑名单「{bw}」）")
         # source="random"(随机表演): **不出现在字幕流/特效里**(用户 2026-10-17 要求) ——
@@ -225,7 +167,7 @@ class ActionMixin:
         # ── 2026-11-01 优先级(用户拍板) ──
         # ① 本场贵宾(送过 >99 钻)的弹幕动作 → 升级为 vip 源(直发, 最高优先级)
         _src = str(source or "").lower()
-        if user and _src not in ("manual", "vip") and self._is_vip(user):
+        if user and _src not in ("manual", "vip") and self.vip.is_vip(user):
             print(f"[vip] 贵宾 {user} 的弹幕动作升到最高优先: {text}", flush=True)
             _src = source = "vip"
         # 2026-11-01 修正: 原来"编排运行中就丢弃弹幕动作" → 实战里观众点的动作全没了。
