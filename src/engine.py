@@ -951,26 +951,33 @@ class Engine:
                 pass
 
     async def chat(self, user_text: str) -> dict:
-        if not self._ws_ok():
+        """打字聊天入口: 前端输入框 → POST /api/chat → bridge.py → 这里。
+        本方法只"点火": 校验 + 记录 + 上报用户输入 + 挂后台任务, 立即返回 {"ok": True}。
+        回复不在返回值里 —— 由后台任务 LLM → TTS → 喂流, 让数字人"亲口说出来"。"""
+        if not self._ws_ok():                      # ① 必须已连线 Vidu, 否则抛错 → bridge 转成 409
             raise RuntimeError("没有进行中的会话")
         user_text = user_text.strip()
-        if not user_text:
+        if not user_text:                          # ② 空内容拒绝
             raise RuntimeError("content 为空")
         # 优先级(用户拍板): 歌曲 > **打字聊天** > 弹幕。
         # 这里不再无条件 barge_in(那会掐掉正在放的歌) —— 由 _speak_llm_task 里的
         # _own_audio(respect_song=True) 决定: 歌在播就排队等歌, 弹幕在播则抢占。
-        self.last_activity = time.time()
-        self.tr_add("user", user_text)
-        # type9(input_transcription) 转发给 Vidu。连线在两次 await 之间没了也不能崩。
+        self.last_activity = time.time()           # ③ 刷新活跃时间(冷场闲聊计时器用)
+        self.tr_add("user", user_text)             # ④ 把用户这句话写进本机字幕/转写流, 面板上能看到
+        # ⑤ type9(input_transcription): 把"用户说了什么"上报给 Vidu, 让云端数字人知道观众说了什么。
+        #    她的回答不走这条路, 是后台任务里 LLM → TTS → PCM 喂流。
+        #    连线可能在两个 await 之间断掉, 所以包 try, 不能崩。
         if self._ws_ok():
             try:
                 await self.sig.send_input_text(user_text)
             except Exception as e:  # noqa: BLE001
                 self._log_exc("chat 上报用户话", e)
-        self.llm.trim_history()
-        self._chat_busy = True
+        self.llm.trim_history()                    # ⑥ 裁剪 LLM 上下文历史, 防止无限增长
+        self._chat_busy = True                     # ⑦ 标记"打字聊天进行中", 弹幕 worker 看到会让位
+        # ⑧ 后台任务: 抢唯一喂流权(歌在播排队/弹幕在播抢占) → LLM → TTS → 喂流。
+        #    整条回复可能持续几十秒, 不能挂在 HTTP 请求里同步等。
         self._speak_task = asyncio.create_task(self._speak_llm_task(user_text))
-        return {"ok": True}
+        return {"ok": True}                        # ⑨ 立即返回, 前端只确认"已受理"
 
     # ── 动作指令调度器(2026-10-16): 唱歌窗口节流 + 最新优先合并 ──
 
