@@ -125,7 +125,7 @@ def t_sentences():
     check("弱停顿够长才分句", out2 == ["短，句" + prefix + "，"], str(out2))
     out2b = s2.feed("。")
     check("弱停顿后残余继续走强停顿", out2b == ["后半句。"], str(out2b))
-    s3 = SentenceStream()
+    s3 = SentenceStream(hard_max=80)   # 显式传参: 默认 hard_max 会随调优变(2026-10-29 30→45)
     long_run = "字" * 90
     out3 = s3.feed(long_run)
     check("超长无标点强制放行", len(out3) == 1 and len(out3[0]) == 80, str(len(out3)))
@@ -168,7 +168,13 @@ def t_body():
           body.get("model") in ("vidu-s2", "vidu-s1") and "managed_rtc" in body
           and ("image_uri" in body or "avatar_id" in body), json.dumps(body, ensure_ascii=False)[:120])
     check("managed 不带 customer_rtc", "customer_rtc" not in body)
-    body2, extra2 = eng._build_body({"mode": "customer"})
+    try:
+        body2, extra2 = eng._build_body({"mode": "customer"})
+    except RuntimeError as e:
+        if "未配置" in str(e):
+            print(f"  [skip] customer 模式请求体: {e}")
+            return
+        raise
     cr = body2.get("customer_rtc") or {}
     check("customer: provider/channel/user/token 齐",
           cr.get("provider") in ("artc", "trtc") and cr.get("channel_id") and cr.get("user_id") and cr.get("token"),
@@ -203,25 +209,31 @@ def t_voices():
 def t_page():
     print("== 舞台页 ==")
     html = (ROOT / "stage" / "index.html").read_text(encoding="utf-8")
-    check("页面存在且非空", len(html) > 5000)
+    check("页面骨架存在且非空", len(html) > 500)
+    # 2026-12-25 前端拆分: index.html 只留骨架, 探针分散在 partials/*.html 与 js/*.js
+    parts = [html]
+    for p in sorted((ROOT / "stage" / "partials").glob("*.html")):
+        parts.append(p.read_text(encoding="utf-8"))
+    js_files = sorted((ROOT / "stage" / "js").glob("*.js"))
+    for p in js_files:
+        parts.append(p.read_text(encoding="utf-8"))
+    whole = "\n".join(parts)
     for probe in ("/api/live/start", "/api/chat", "/api/tts/voice", "joinChannel", "enterRoom",
                   "songGrid", "/api/tts/import-folder", "/api/tts/upload", "/api/tts/delete"):
-        check(f"页面引用 {probe}", probe in html)
+        check(f"页面引用 {probe}", probe in whole)
     try:
         node = shutil_which("node")
         if node:
-            import os
-            js = ("import {readFileSync} from 'fs';"
-                  "const h=readFileSync(process.env.PAGE,'utf8');"
-                  "const m=h.match(/<script>([\\s\\S]*?)<\\/script>/);"
-                  "if(!m) throw new Error('no inline script');"
-                  "new Function(m[1]); console.log('js-ok')")
-            env = dict(os.environ)
-            env["PAGE"] = str(ROOT / "stage" / "index.html")
-            r = subprocess.run([node, "--input-type=module", "-e", js],
-                               capture_output=True, timeout=30, env=env)
-            check("内联 JS 语法(new Function)", r.returncode == 0,
-                  r.stderr.decode("utf-8", "ignore")[:200])
+            # 逐文件语法检查: 拷成 .mjs 让 node --check 按 ES module 解析(有 import/export)
+            import tempfile
+            with tempfile.TemporaryDirectory() as td:
+                for p in js_files:
+                    tmp = pathlib.Path(td) / (p.stem + ".mjs")
+                    tmp.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+                    r = subprocess.run([node, "--check", str(tmp)],
+                                       capture_output=True, timeout=30)
+                    check(f"JS 语法 {p.name}", r.returncode == 0,
+                          r.stderr.decode("utf-8", "ignore")[:200])
         else:
             print("      (node 不在 PATH, 跳过 JS 语法检查)")
     except Exception as e:  # noqa: BLE001
@@ -229,9 +241,9 @@ def t_page():
 
 
 def t_action_sched():
-    """动作调度器(2026-10-16 新增): 唱歌窗口节流 + 最新优先合并。
+    """动作调度器(2026-10-16 新增, 2026-10-19 改保序队列): 唱歌窗口节流 + 顺序补发。
     全部离线(stub sig, 不连网), 用 gap=0.3s 代替 6s 以免自检变慢。"""
-    print("== 动作调度器(唱歌窗口节流 · 最新优先合并) ==")
+    print("== 动作调度器(唱歌窗口节流 · 保序队列) ==")
     import asyncio
     import collections
 
@@ -251,15 +263,23 @@ def t_action_sched():
         eng.vip = VipRegistry()
         eng._song_playing = False
         eng._act_last = 0.0
-        eng._act_pending = None
+        eng._act_last_text = ""
+        eng._act_q = collections.deque()
         eng._act_task = None
         eng._act_merged = 0
+        eng._act_dropped = 0
+        eng._choreo_enabled = False
         eng.on_action_fire = None
         eng._speak_task = None
         eng._audio_owner = None
+        eng.manual_sends = collections.deque(maxlen=20)
+        eng._manual_log_path = None
+        eng._manual_log_count = 0
+        eng.live_id = ""
         eng.transcripts = collections.deque(maxlen=20)
         eng.tr_total = 0
-        eng._act_gap = lambda: (gap_song if eng._song_playing else gap_all)  # 配置桩
+        # 配置桩: 桩 cmd/_act_drain 实际调用的 _act_gap_for(旧 _act_gap 只是兼容壳)
+        eng._act_gap_for = lambda text, source: (gap_song if eng._song_playing else gap_all)
         return eng
 
     async def run():
@@ -279,8 +299,8 @@ def t_action_sched():
               str(e.sig.sent))
         check("唱歌中: 连点被合并(deferred=true)",
               bool(r2["deferred"]) and bool(r3["deferred"]), f"{r2} {r3}")
-        check("唱歌中: 合并计数进 state", e._act_merged == 1, str(e._act_merged))
-        # ③ 间隔到期后自动补发, 且只发"最新一条"(中间的 B 被丢掉)
+        check("唱歌中: 排队计数进 state(2 条入队)", e._act_merged == 2, str(e._act_merged))
+        # ③ 间隔到期后按序补发(2026-10-19 起保序队列, 中间的 B 不再被丢)
         e2 = mk(0.3, 0.0)
         e2._song_playing = True
         await e2.cmd("A")
@@ -289,10 +309,10 @@ def t_action_sched():
         ok = False
         for _ in range(40):
             await asyncio.sleep(0.05)
-            if e2.sig.sent == ["A", "C"]:
+            if e2.sig.sent == ["A", "B", "C"]:
                 ok = True
                 break
-        check("节流到期补发最新一条(丢掉中间 B)", ok, str(e2.sig.sent))
+        check("节流到期按序补发(A→B→C)", ok, str(e2.sig.sent))
         # ④ 手动回调只在"真正发出"那一刻触发(特效/日志才和画面一致)
         e3 = mk(6.0, 0.0)
         e3._song_playing = True
@@ -305,8 +325,12 @@ def t_action_sched():
         e7 = mk(6.0, 0.0)
         g_all = Engine.__new__(Engine)
         g_all._song_playing = False
+        g_all._act_last_text = ""
+        g_all._act_q = collections.deque([(0, "任意动作", "auto")])
         g_song = Engine.__new__(Engine)
         g_song._song_playing = True
+        g_song._act_last_text = ""
+        g_song._act_q = collections.deque([(0, "任意动作", "auto")])
         ga, gs = g_all._act_gap(), g_song._act_gap()
         print(f"      配置 action.song_action_gap_s={gs}s / action_gap_s={ga}s")
         check("唱歌窗口有节流(默认 6s, 可配 0 关)", gs >= 0, f"{gs}s")

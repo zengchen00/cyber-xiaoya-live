@@ -31,7 +31,7 @@ class FakeEngine:
     def __init__(self) -> None:
         self.sent: list[tuple[str, str]] = []
 
-    async def cmd(self, text: str, source: str = "auto") -> dict:
+    async def cmd(self, text: str, source: str = "auto", user: str = "") -> dict:
         self.sent.append((text, source))
         return {"ok": True}
 

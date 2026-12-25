@@ -71,7 +71,7 @@ class FakeLLM:
     def __init__(self):
         self.prompts = []          # 记录实际发给 LLM 的提示词(验证标签)
 
-    async def stream(self, text):
+    async def stream(self, text, record=True):   # record: 2026-10-28 空闲搭话起新增
         self.prompts.append(text)
         yield "好的"
         yield "知道了。"
@@ -367,10 +367,13 @@ async def main():
     check("LLM 回答文本进了本地字幕流(dh) —— 不写的话面板/画面层就看不到回答",
           any(t.get("role") == "dh" and "好的" in (t.get("text") or "") for t in eng.transcripts),
           str([t.get("text") for t in eng.transcripts if t.get("role") == "dh"]))
-    check("提示词带「直播间弹幕·抖音」标签", eng.llm.prompts and "直播间弹幕·抖音" in eng.llm.prompts[0],
+    # 2026-10-20 弹幕批量合并后, 单条也走 _dan_batch_prompt: 标签统一为【直播间弹幕】
+    # (平台名只在旧的单条提示词 _danmaku_prompt 里, 批量提示词暂不含 —— 已知差异)。
+    check("提示词带「直播间弹幕」标签", eng.llm.prompts and "【直播间弹幕】" in eng.llm.prompts[0],
           (eng.llm.prompts[0][:60] if eng.llm.prompts else ""))
     check("提示词带观众名", eng.llm.prompts and "阿糖" in eng.llm.prompts[0])
-    check("提示词要求不要复述原话", eng.llm.prompts and "不要复述" in eng.llm.prompts[0])
+    check("提示词要求不要复述原话", eng.llm.prompts and
+          ("不要复述" in eng.llm.prompts[0] or "别把弹幕原话再念一遍" in eng.llm.prompts[0]))
     await eng.finalize("test")
 
     # ── 场景11: 只答不念也要让位于歌曲(优先级不变) ──
