@@ -1,4 +1,4 @@
-﻿# ============================================================
+# ============================================================
 #  一键拉起：组件版数字人桥(8795) + 弹幕采集转发(reader) + OmniVoice(9877)
 #  ------------------------------------------------------------
 #  用法： 双击同目录 启动-组件版全链路.cmd     （或）
@@ -28,7 +28,7 @@ $ViduRoot    = '<项目目录>'
 $DanmakuRoot = '<弹幕采集目录>'
 $ViduPy      = Join-Path $ViduRoot '.venv\Scripts\python.exe'
 $ViduCfg     = Join-Path $ViduRoot 'config.json'
-$EnginePy    = Join-Path $ViduRoot 'src\engine.py'
+$EnginePy    = Join-Path $ViduRoot 'src\engine\core.py'   # Engine 已按领域拆成 src/engine/ 包, BUILD 标记在 core.py
 $OmniCmd     = '<语音桥目录>\start-omnivoice-wsl.cmd'
 $BridgeCfg   = '<语音桥目录>\bridge-config.json'
 $StageUrl    = 'http://localhost:8795/stage'   # 用 localhost 而非字面 127.0.0.1: Chrome 里后者可能被代理扩展的"绕过列表"挡掉(2026-10-17 实测: localhost 能开、127.0.0.1 打不开)
