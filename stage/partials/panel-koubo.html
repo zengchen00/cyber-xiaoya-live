@@ -1,0 +1,24 @@
+<!-- 📝 口播工作台(2026-10-26): 长文切分 / 分段合成 / 顺序连播。
+     JS: js/koubo.js · CSS: css/koubo.css + panel-common.css
+     API: /api/koubo/state · /split · /seg · /tts · /tts_all · /select · /action · /actions_all ·
+          /play · /play_all · /stop · /audio/{name} (后端 src/koubo.py) -->
+<div id="koubo">
+  <div class="shead"><span>📝 口播工作台 <span style="color:var(--dim); font-weight:400">切分 · 合成 · 连播</span></span>
+    <button class="ghost" id="btnKouboX">✕</button></div>
+  <div class="sbar">
+    <textarea id="kbText" placeholder="粘贴长文（会自动按标点切分，英文/数字/百分比/URL 不会被切断）"></textarea>
+  </div>
+  <div class="sbar">
+    <label style="color:var(--dim);font-size:12px">每段字数
+      <input id="kbMax" type="number" min="20" max="200" value="60" style="width:64px;background:#0d1526;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:3px"></label>
+    <button class="ghost" id="kbSplit">切分</button>
+    <button class="ghost" id="kbTtsAll" title="按顺序合成所有还没音频的段">⚡ 合成全部</button>
+    <button class="ghost" id="kbActionsAll">生成全部动作</button>
+    <button class="ghost" id="kbPlayAll">▶ 连播</button>
+    <button class="ghost" id="kbStop">■ 停止</button>
+    <label style="color:var(--dim);font-size:12px">间隔(0=无缝)
+      <input id="kbGap" type="number" min="0" max="5" step="0.1" value="0" style="width:56px;background:#0d1526;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:3px">s</label>
+  </div>
+  <div class="sbar" id="kbStatus" style="color:var(--dim);font-size:12px">未切分</div>
+  <div id="kbList"></div>
+</div>

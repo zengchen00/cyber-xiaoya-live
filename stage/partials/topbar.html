@@ -1,0 +1,17 @@
+<!-- 顶栏: 状态药丸 + 特效/统计开关 + 全屏/设置/挂断。
+     JS: live.js(phasePill/timerPill/speakPill/btnStop) · voice.js(voicePill) ·
+         random.js(rndBadge) · cmd-fx.js(fxPill) · stats.js(statsPill) · splitter.js(btnSplitFold) · drawer.js(btnDrawer) -->
+<div id="top">
+  <span class="logo">数字人 <small>vidu-s2 · 组件版</small></span>
+  <span class="pill" id="phasePill">未连线</span>
+  <span class="pill" id="timerPill" style="display:none">0:00</span>
+  <span class="pill" id="speakPill" style="display:none">她在说话…</span>
+  <span class="pill" id="voicePill" style="display:none"></span>
+  <span class="pill" id="rndBadge" style="display:none" title="拟人化随机表演运行中 · 点击停止"></span>
+  <span class="pill" id="fxPill" style="cursor:pointer" title="画面右侧「当前执行动作」滚动特效 · 点一下开关">🎬 特效 开</span>
+  <span class="pill" id="statsPill" style="cursor:pointer" title="歌词上方统计条：token / 积分 / 钻石 / 记忆轮数 · 点一下开关">📊 统计 开</span>
+  <span class="sp"></span>
+  <button class="ghost" id="btnSplitFold" title="折叠/展开右栏（视频占满整屏）">⤢ 全屏视频</button>
+  <button class="ghost" id="btnDrawer">⚙ 设置</button>
+  <button class="danger" id="btnStop" style="display:none">挂断</button>
+</div>

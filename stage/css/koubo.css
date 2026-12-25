@@ -1,0 +1,25 @@
+/* ══ 📝 口播工作台(2026-10-26): 长文切分 / 分段合成 / 顺序连播 ══
+   JS: js/koubo.js。partial: partials/panel-koubo.html。面板骨架在 panel-common.css。
+   「🎬 口播动作」折叠区(#kbCmdWrap)挂在快捷指令面板里, 样式也在这里。 */
+#void{display:none}
+#kbText{width:100%; min-height:110px; background:#0d1526; color:var(--txt); border:1px solid var(--line);
+  border-radius:8px; padding:8px; font:13px/1.6 inherit; resize:vertical}
+#kbList{flex:1; min-height:0; overflow-y:auto; padding:10px 12px}
+.kbseg{border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:8px; background:#111a2b}
+.kbseg.playing{border-color:var(--acc); box-shadow:0 0 10px rgba(224,86,45,.35)}
+.kbseg .kbhead{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--dim); flex-wrap:wrap}
+.kbseg .kbhead b{color:var(--txt)}
+.kbseg textarea{width:100%; min-height:52px; margin:6px 0; background:#0d1526; color:var(--txt);
+  border:1px solid var(--line); border-radius:6px; padding:6px; font:13px/1.5 inherit; resize:vertical}
+.kbseg .kbrow{display:flex; gap:6px; flex-wrap:wrap; align-items:center}
+.kbseg button{padding:3px 9px; border-radius:8px; background:#0d1526; border:1px solid var(--line);
+  color:var(--txt); cursor:pointer; font-size:12px}
+.kbseg button:hover{border-color:var(--acc); color:var(--acc)}
+.kbseg select{background:#0d1526; color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:2px 4px; font-size:12px}
+.kbact{font-size:12px; color:#DFBE96; margin-top:4px; white-space:pre-wrap}
+#kbCmdWrap{border-bottom:1px solid var(--line); padding:8px 12px}
+#kbCmdWrap h4{margin:0 0 6px; color:#DFBE96; font-size:12px; font-weight:600}
+#kbCmdWrap .chips{display:flex; flex-wrap:wrap; gap:6px}
+#kbCmdWrap button.chip{background:#0d1526; border:1px solid var(--line); color:var(--txt);
+  padding:5px 11px; border-radius:14px; cursor:pointer; font-size:13px}
+#kbCmdWrap button.chip:hover{border-color:var(--acc); color:var(--acc)}

@@ -1,0 +1,19 @@
+<!-- 画面内字幕层(推流可见)。JS: js/drawer.js(读写) + js/caption.js(applyCapCfg 即时生效)
+     API: GET/POST /api/settings 的 stage 段 -->
+<div class="sect"><h3>画面内字幕层（推流可见）</h3>
+  <div class="row"><label>显示</label><input type="checkbox" id="s_cap_on" class="chk"></div>
+  <div class="row"><label>往下偏移(px)</label><input type="number" id="s_cap_off" min="0" max="600" step="4" style="width:90px"></div>
+  <div class="row"><label>显示行数</label><input type="number" id="s_cap_lines" min="1" max="4" step="1" style="width:90px"></div>
+  <div class="row"><label>字号(px)</label><input type="number" id="s_cap_font" min="10" max="40" step="1" style="width:90px"></div>
+  <div class="row"><label>静默淡出(秒)</label><input type="number" id="s_cap_fade" min="3" max="600" step="1" style="width:90px"></div>
+  <div class="row"><label>显示事件</label><input type="checkbox" id="s_cap_sys" class="chk"></div>
+  <div class="row"><label>隐私打码（会话ID）</label><input type="checkbox" id="s_cap_mask" class="chk"></div>
+  <div class="row"><label>阴影强度（歌词+字幕）</label>
+    <select id="s_shadow">
+      <option value="none">无（最干净）</option>
+      <option value="light">淡（推荐）</option>
+      <option value="medium">中</option>
+      <option value="strong">浓（旧样式）</option>
+    </select></div>
+  <div class="hint">位置以歌词层为基准再往下 N px（默认 200，即 <code>calc(50% + 200px)</code>），水平居中、带阴影；矮窗口自动减行数（防被裁）。<br><b>隐私打码</b>默认开：<b>只作用于画面层</b>（和连线时的遮罩提示）——场次ID / 推流端UID / 频道ID 显示成 ***；<b>右侧面板保留原始 ID</b> 便于排查。点「保存设置」即时生效，不用刷新。</div>
+</div>

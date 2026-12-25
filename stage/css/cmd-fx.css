@@ -1,0 +1,72 @@
+/* ══ 动作指令特效(2026-10-14 用户要求): 画面**中间偏右**, 从弹幕里精简出的指令滚动展示,
+   最近真正命中的那条高亮放大 + 一点点小礼花(克制)。纯覆盖、pointer-events:none, 不占布局。
+   JS: js/cmd-fx.js。数据来自 /api/live/status 的 dm_feed。 ══ */
+#cmdFx{position:absolute; right:5.5%; top:50%; transform:translateY(-50%); z-index:45;
+  height:172px; width:36%; pointer-events:none; overflow:visible}
+#cmdFx .row{position:absolute; right:0; top:0; font-size:12.5px; line-height:1.6;
+  color:#93a7c0; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  text-shadow:0 1px 2px rgba(0,0,0,.7); will-change:transform, opacity}
+#cmdFx .row:nth-last-child(2){opacity:.6}
+#cmdFx .row:last-child{opacity:.88}
+#cmdFx .row.suggest{color:#ffdca8}
+#cmdFx .row.deny{color:#ff9d9d; text-decoration:line-through; text-decoration-thickness:1px}
+#cmdFx .row.blocked{color:#6f7d91}
+
+/* 演示模式图例(只在 ?fxdemo=1 显示, 直播画面永不出现) —— 用来说明每种灰/色/符号的含义 */
+#fxLegend{position:absolute; left:14px; top:14px; z-index:46; pointer-events:none;
+  font-size:11.5px; line-height:1.7; color:#c9d6e6; background:rgba(8,14,24,.58);
+  border:1px solid rgba(120,150,190,.26); border-radius:8px; padding:8px 11px; max-width:250px;
+  text-shadow:0 1px 2px rgba(0,0,0,.6)}
+#fxLegend b{color:#fff}
+/* 命中牌(用户 2026-10-14 五次调整): 字号只比普通行大一点点(15.5px vs 12.5px, 落定后 ~1.06 倍),
+   圆角 16px; 配色 = 沙金文字 #DFBE96 + 暗红描边 #970804(牌底与辉光同步偏暖红, 免得和紫蓝底打架);
+   华丽感 = 极淡对角高光 + 呼吸暖光 + 环形冲击波 + 玻璃反光 + 逐字浮现 */
+#cmdFx .row.hit{font-size:15.5px; font-weight:800; color:#DFBE96; opacity:1; padding:2px 12px;
+  border-radius:16px; letter-spacing:.4px; overflow:visible;
+  /* ⚠️ 这里绝不能写 position:relative —— 会覆盖 .row 的 absolute, 命中牌被撑满容器宽度(边框变长)。
+     绝对定位的行本身就是 positioned ancestor, ::after / .ring / 粒子都不需要它(2026-10-14 踩坑) */
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 46%),
+    linear-gradient(135deg, rgba(48,18,14,.74), rgba(70,26,18,.62));
+  border:1px solid rgba(238,160,140,.45);
+  box-shadow:0 0 16px rgba(238,160,140,.22), 0 2px 10px rgba(0,0,0,.45),
+             inset 0 1px 0 rgba(255,235,210,.10);
+  text-shadow:0 0 10px rgba(223,190,150,.60), 0 1px 3px rgba(0,0,0,.85);
+  /* ⚠️ 只留 box-shadow 的呼吸动画: transform 交给 JS 逐帧插值(丝滑上浮),
+     若这里再放 transform 动画, fill-mode 会覆盖内联 transform → 位置又变成"跳" */
+  animation:cmdGlow 2.4s ease-in-out infinite alternate}
+/* 逐字浮现(第 2 个华丽特效): 每个字依次从下方淡入 */
+#cmdFx .row.hit .ch{display:inline-block; opacity:0; animation:cmdCh .26s ease-out both}
+@keyframes cmdCh{from{opacity:0; transform:translateY(4px) scale(.86)} to{opacity:1; transform:none}}
+/* 玻璃反光: 命中后一道斜光扫过一次(只跑一次, 跑完留在画外不可见) */
+#cmdFx .row.hit::after{content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  background:linear-gradient(105deg, rgba(255,255,255,0) 34%, rgba(255,255,255,.34) 50%, rgba(255,255,255,0) 66%);
+  background-size:240% 100%; background-position:130% 0;
+  animation:cmdSheen .95s ease-out .22s 1 both}
+@keyframes cmdSheen{from{background-position:130% 0} to{background-position:-40% 0}}
+@keyframes cmdHit{0%{transform:scale(.80); opacity:0} 60%{transform:scale(1.20)} 100%{transform:scale(1.06); opacity:1}}
+@keyframes cmdGlow{from{box-shadow:0 0 14px rgba(238,160,140,.15), 0 2px 10px rgba(0,0,0,.45),
+                            inset 0 1px 0 rgba(255,235,210,.10)}
+                   to{box-shadow:0 0 26px rgba(238,160,140,.38), 0 2px 10px rgba(0,0,0,.45),
+                            inset 0 1px 0 rgba(255,235,210,.14)}}
+/* 环形冲击波(命中瞬间从牌后扩散一圈) */
+#cmdFx .ring{position:absolute; right:6px; top:50%; width:24px; height:24px; margin-top:-12px;
+  border-radius:50%; border:1.5px solid rgba(255,229,178,.55); pointer-events:none;
+  animation:cmdRing .65s ease-out forwards}
+@keyframes cmdRing{0%{transform:scale(.35); opacity:.85} 100%{transform:scale(5); opacity:0}}
+/* 新条目入场: 已改由 JS 逐帧插值(从下方滑入+淡入), .enter 动画停用 —— 它含 transform,
+   会覆盖内联 transform 造成"跳"和"看不见消散"(2026-10-14) */
+#cmdFx .spark{position:absolute; right:8px; top:50%; border-radius:50%; line-height:1;
+  pointer-events:none; animation:cmdSpark .95s ease-out forwards}
+/* 粒子拖尾(第 3 个华丽特效, 2026-10-14): 部分粒子带一小段渐隐光尾(方向为近似值, 全向都好看) */
+#cmdFx .spark.trail::after{content:""; position:absolute; right:0; top:50%; width:13px; height:1.6px;
+  transform:translateY(-50%); border-radius:2px; opacity:.7;
+  background:linear-gradient(90deg, currentColor, rgba(255,255,255,0))}
+@keyframes cmdSpark{0%{transform:translate(0,0) scale(1); opacity:1}
+  100%{transform:translate(var(--dx),var(--dy)) scale(.15); opacity:0}}
+/* 历史指令"化粒子消散"(用户 2026-10-14): 行内随机位置飘出细小暖色粒子, 越早的历史出得越快 */
+#cmdFx .dust{position:absolute; border-radius:50%; pointer-events:none;
+  box-shadow:0 0 5px currentColor; animation:cmdDust .74s ease-out forwards}
+@keyframes cmdDust{0%{transform:translate(0,0) scale(1); opacity:.9}
+  100%{transform:translate(var(--dx),var(--dy)) scale(.25); opacity:0}}
+/* 命中瞬间的"全屏极短泛光"已按用户要求撤掉(2026-10-14: "这个特效不要") */

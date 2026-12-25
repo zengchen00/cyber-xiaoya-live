@@ -1,0 +1,18 @@
+<!-- 会话设置: 模型/RTC 模式/形象/开场白/超时。JS: js/drawer.js(loadSettings/btnSave) + avatars.js(s_img)
+     API: GET/POST /api/settings -->
+<div class="sect"><h3>会话</h3>
+  <div class="row"><label>模型</label>
+    <select id="s_model"><option value="vidu-s2">vidu-s2（灰度最新）</option><option value="vidu-s1">vidu-s1（稳定）</option></select></div>
+  <div class="row"><label>RTC 模式</label>
+    <select id="s_rtcmode"><option value="managed">managed 平台托管（推荐）</option><option value="customer">customer 自备频道</option></select></div>
+  <div class="row"><label>托管 provider</label>
+    <select id="s_mprovider"><option value="artc">artc 阿里</option><option value="trtc">trtc 腾讯</option></select></div>
+  <div class="row"><label>自备 provider</label>
+    <select id="s_cprovider"><option value="artc">artc 阿里</option><option value="trtc">trtc 腾讯</option></select></div>
+  <div class="row"><label>形象 avatar_id</label><input type="text" id="s_avatar_id" placeholder="留空用配置里的 image_uri"></div>
+  <div class="row"><label>形象图片</label><input type="file" id="s_img" accept=".png,.jpg,.jpeg,.webp" style="color:var(--dim)">
+    <span class="hint">换图后需重新连线；单人照 ≤50MB</span></div>
+  <div class="row"><label>开场白</label><input type="text" id="s_greeting" placeholder="连线就绪后她先说这句（可空）"></div>
+  <div class="row"><label>闲置挂断(s)</label><input type="number" id="s_idle" min="60" step="30">
+    <label>单场上限(s)</label><input type="number" id="s_maxdur" min="120" step="60"></div>
+</div>

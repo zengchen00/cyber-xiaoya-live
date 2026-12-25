@@ -1,0 +1,39 @@
+<!-- 视频区(直播截取的就是这块): 数字人视频 + 各覆盖层。
+     JS: live.js(video/avatarStill/mask/sessLog 由 transcript.js 写入) ·
+         stats.js(statsBar) · lyrics.js(lyricBox) · caption.js(capOverlay) · cmd-fx.js(cmdFx) -->
+<div id="videoWrap">
+  <img id="avatarStill" alt="" style="display:none">
+  <video id="video" playsinline autoplay muted></video>
+  <!-- 📊 本场统计(三块卡片; 样式 css/stats.css)。left/top 保持内联: 无拖动记忆时 statsApplyPos 清掉它们 → 落回居中静态位置(原版行为) -->
+  <div id="statsBar" style="left:22px; top:calc(50% - 372px)">
+    <div class="stcard use">
+      <div class="sth">本场消耗</div>
+      <div class="strow"><span class="stlabel">Token</span><span id="stTokens" class="stnum">0</span></div>
+      <div class="strow"><span class="stlabel">积分</span><span id="stCredits" class="stnum">0</span></div>
+      <div id="stCalls">0 次调用</div>
+    </div>
+    <div class="stcard gift">
+      <div class="sth">本场收到</div>
+      <div class="strow"><span class="stlabel">礼物</span><span id="stGifts" class="stnum">0</span></div>
+      <div class="strow"><span class="stlabel">约钻石</span><span id="stDiamonds" class="stnum">0</span></div>
+    </div>
+    <div class="stcard mem">
+      <div class="sth">本场记忆</div>
+      <div class="strow"><span class="stlabel">还剩</span><span id="stMemory" class="stnum">15/15</span></div>
+    </div>
+  </div>
+  <div id="lyricBox" style="display:none"></div>
+  <div id="capOverlay" style="display:none"><div class="capInner"></div></div>
+  <div id="mask">
+    <h2>▶ 连线数字人</h2>
+    <div class="cap" id="maskCap">组件版：Vidu 只做渲染推流，LLM / TTS 全在本机。<br>默认平台托管 RTC 频道，无需自备。</div>
+    <div class="maskRow">
+      <button class="primary" id="btnGo" style="font-size:15px; padding:10px 26px">开始连线</button>
+      <button id="btnRec" title="开播时让 Vidu 服务端录播，播完自动下载到本地（建会话时生效）">⏺ 自动录播：关</button>
+      <button id="btnRecFetch" title="手动再拉一次服务端录播（自动等待超时 / 没抓到的时候点一下）">↻ 拉取录播</button>
+    </div>
+  </div>
+  <div id="sessLog"></div>
+  <div id="cmdFx"></div>
+  <div id="soundHint">🔇 点击画面开启声音</div>
+</div>

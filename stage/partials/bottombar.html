@@ -1,0 +1,14 @@
+<!-- 底栏: 聊天输入(经 LLM) + 直发输入(不经 LLM) + 打断 + 各面板入口。
+     JS: chat.js(txt/btnSend/txtCmd/btnCmdSend/btnItt) ·
+         songs.js(btnSongs) · cmds.js(btnCmds) · refs.js(btnRefs) · koubo.js(btnKoubo) -->
+<div id="bottom">
+  <input id="txt" placeholder="打字跟她聊…（发送即驱动：type9 → LLM → TTS → 喂流）" autocomplete="off">
+  <button class="primary" id="btnSend">发送</button>
+  <input id="txtCmd" placeholder="直发 Vidu 做动作…（不经 LLM，她默默执行）" autocomplete="off">
+  <button class="cmdsend" id="btnCmdSend" title="直发 type9：Vidu 直接做动作，不经 LLM/TTS，她不出声">🎬 直发</button>
+  <button id="btnItt" title="打断当前播报(type7)">🔇 打断</button>
+  <button id="btnSongs" title="点播歌单：歌曲/音频，点击即播">🎵 点播歌单</button>
+  <button id="btnCmds" title="快捷指令：点击=打字发送，指挥她做动作">🕹 快捷指令</button>
+  <button id="btnRefs" title="参考图：换装 / 拿起指定商品 / 换背景（会话内生效，不额外计费）">🖼 参考图</button>
+  <button id="btnKoubo" title="口播工作台：长文切分 / 分段合成 / 顺序连播">📝 口播</button>
+</div>

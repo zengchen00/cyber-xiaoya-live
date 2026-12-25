@@ -1,0 +1,9 @@
+<!-- 弹幕主播模式: 播报间隔/VIP 间隔。JS: js/drawer.js(loadSettings/btnSave)
+     API: GET/POST /api/settings 的 danmaku 段 -->
+<div class="sect"><h3>弹幕主播模式</h3>
+  <div class="row"><label>播报间隔(秒)</label>
+    <input type="number" id="s_dan_interval" min="3" max="300" step="1" style="width:90px"></div>
+  <div class="row"><label>VIP 间隔(秒)</label>
+    <input type="number" id="s_dan_vip_interval" min="1" max="300" step="1" style="width:90px"></div>
+  <div class="hint"><b>优先级：歌曲 &gt; 打字聊天 &gt; 弹幕</b>——歌在播时弹幕和聊天回复都排队，等歌放完（或点「⏹ 停止演唱」）才继续。<br>节奏：每 N 秒挑<b>最新一条</b>弹幕 → 复读 → LLM <b>完整回答</b>喂给数字人 → <b>说完才轮到下一条</b>（中间弹幕被顶掉，不积压）。<br><b>送礼观众的弹幕优先插队</b>，但同样遵守自己的 VIP 间隔（默认 5 秒）；仍不打断歌曲。点「保存设置」即时生效。</div>
+</div>

@@ -35,6 +35,7 @@ _FILE_RE = re.compile(r"^[^\\/]+$")          # 点播文件名: 只允许纯文�
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config as appconf
@@ -346,6 +347,21 @@ async def index():
 @app.get("/stage")
 async def stage():
     return FileResponse(STAGE / "index.html", headers=NO_CACHE)
+
+
+# 2026-12-25 前端拆分: index.html 只留骨架, css/ js/ partials/ 全走静态服务。
+# 上面显式的 /stage 路由先注册、优先命中(返回 index.html); /stage/... 子路径落到这个 mount。
+# ⚠ 改完本文件必须重启桥才生效(进程加载的是旧代码)。
+app.mount("/stage", StaticFiles(directory=STAGE, html=True), name="stage-static")
+
+
+@app.middleware("http")
+async def _stage_no_cache(request, call_next):
+    """舞台页的前端资源一律禁缓存: 拆分成几十个小文件后, 改任何一个都要刷新即见。"""
+    response = await call_next(request)
+    if request.url.path.startswith("/stage"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
 
 
 @app.get("/api/health")

@@ -1,0 +1,10 @@
+<!-- 自备 RTC 凭证(customer 模式)。JS: js/drawer.js(loadSettings/btnSave)
+     API: GET/POST /api/settings (key 只写不读, 页面只见"已配置") -->
+<div class="sect"><h3>自备 RTC 凭证（customer 模式）</h3>
+  <div class="row"><label>ARTC AppID</label><input type="text" id="s_artc_id"></div>
+  <div class="row"><label>ARTC AppKey</label><input type="text" id="s_artc_key" placeholder="已配置（要改才填）"></div>
+  <div class="row"><label>token 形态</label>
+    <select id="s_artc_shape"><option value="authinfo_b64">HMAC Base64 Token（新版应用·默认）</option><option value="concat_json">sha256+JSON 信封（官方 quickstart·老应用）</option><option value="raw">sha256 裸 hex</option></select></div>
+  <div class="row"><label>TRTC AppID</label><input type="text" id="s_trtc_id"></div>
+  <div class="row"><label>TRTC Key</label><input type="text" id="s_trtc_key" placeholder="已配置（要改才填）"></div>
+</div>

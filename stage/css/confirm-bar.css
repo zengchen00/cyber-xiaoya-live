@@ -1,0 +1,12 @@
+/* ══ 弹幕指令确认条(Stage B): 右下角固定悬浮, T2 编译器建议一键直发/忽略 ══
+   JS: js/dm-auto.js(renderConfirmBar)。数据: /api/dmcmd/state 的 pending。 */
+#confirmBar{position:fixed; right:16px; bottom:64px; z-index:90; display:flex;
+  flex-direction:column; gap:8px; width:min(360px, 40vw)}
+#confirmBar .citem{background:#181327; border:1px solid #4c3f85; border-radius:12px;
+  padding:10px 12px; box-shadow:0 6px 24px rgba(0,0,0,.45); font-size:13px}
+#confirmBar .citem b{color:#c4b5fd}
+#confirmBar .citem .crow{display:flex; gap:8px; margin-top:8px; align-items:center}
+#confirmBar button{padding:5px 12px; font-size:12px; border-radius:8px}
+#confirmBar .ok{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none; color:#fff}
+#confirmBar .no{background:transparent; border:1px solid var(--line); color:var(--dim)}
+#confirmBar .csrc{color:var(--dim); font-size:11px}

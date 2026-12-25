@@ -1,0 +1,18 @@
+/* ══ 右侧滑入面板公共骨架: 歌单/快捷指令/参考图/口播/音色 ══
+   只覆盖 #rightPanel(字幕/事件区), 视频区零位移(推流约束)。
+   ⚠️ 2026-10-17: 新加面板必须同时加进下面这组选择器, 否则面板会按视口定位**盖住数字人**
+   (参考图面板第一版就漏了 → 用户报"弹出来挡住了数字人")。
+   设置抽屉 #drawer 同构但 z-index 更低, 单独在 drawer.css。
+   注意: .sbar 只有 songs/refs/koubo 三家有样式(原版如此, cmds/vpanel 的 .sbar 是裸 div)。 */
+#songs,#cmds,#refs,#koubo,#vpanel{position:absolute; inset:0; width:auto; background:var(--panel);
+  border-left:1px solid var(--line); z-index:60; display:flex; flex-direction:column;
+  transform:translateX(103%); transition:transform .25s ease; will-change:transform}
+#koubo{z-index:70}
+#songs.open,#cmds.open,#refs.open,#koubo.open,#vpanel.open{transform:translateX(0); box-shadow:-10px 0 30px rgba(0,0,0,.4)}
+#songs .shead,#cmds .shead,#refs .shead,#koubo .shead,#vpanel .shead{display:flex; justify-content:space-between;
+  align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); font-weight:600}
+#songs .sbar,#refs .sbar,#koubo .sbar{display:flex; gap:6px; align-items:center; padding:8px 14px;
+  border-bottom:1px solid var(--line); flex-wrap:wrap}
+#songs .sbar input[type=text]{flex:1; min-width:120px}
+#refs .sbar input[type=text]{flex:1; min-width:110px}
+#refs .sbar button{padding:5px 10px; border-radius:9px; cursor:pointer}

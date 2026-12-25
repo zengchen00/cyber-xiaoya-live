@@ -1,0 +1,21 @@
+<!-- 🎵 点播歌单面板: 点击歌名=播放 · ✎=带字幕播 · ×=删除; 支持上传/整目录导入。
+     JS: js/songs.js · CSS: css/songs.css + panel-common.css
+     API: GET /api/tts/files · POST /api/say/file · /api/tts/upload · /api/tts/import-folder · /api/tts/delete · /api/interrupt -->
+<div id="songs">
+  <div class="shead"><span>🎵 点播歌单 <span id="songCount" style="color:var(--dim); font-weight:400"></span></span>
+    <button class="ghost" id="btnStopSong" title="立刻打断当前播放(唱歌/朗读都会停)">⏹ 停止演唱</button>
+    <button class="ghost" id="btnSongsX">✕</button></div>
+  <div class="sbar">
+    <button id="btnPickFiles">📂 选歌曲文件</button>
+    <button id="btnPickDir" title="浏览器里选一个文件夹, 里面的歌全部上传">🗂 选整个文件夹</button>
+    <button id="btnImportFolder" class="primary" title="服务端直接从本机路径拷贝, 秒导">📥 导入本机文件夹</button>
+    <input type="text" id="songLocalPath" placeholder="本机歌曲文件夹路径, 如 D:\我的歌曲">
+    <button id="btnSongRefresh" title="刷新列表">🔄</button>
+  </div>
+  <div class="sbar">
+    <input type="text" id="songFilter" placeholder="🔍 搜歌名…（点击歌名=播放 · ✎=带字幕播 · ×=删除）" style="width:100%">
+  </div>
+  <div id="songGrid"><div class="empty">加载中…</div></div>
+  <input type="file" id="songFiles" multiple accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.webm" style="display:none">
+  <input type="file" id="songDir" webkitdirectory multiple style="display:none">
+</div>

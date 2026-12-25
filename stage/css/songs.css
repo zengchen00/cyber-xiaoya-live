@@ -1,0 +1,29 @@
+/* ══ 🎵 点播歌单面板: 歌曲网格 / 专辑分组折叠 / 播放中绿色高亮 ══
+   JS: js/songs.js。partial: partials/panel-songs.html。 */
+#btnStopSong{ font-weight:700 }
+#btnStopSong.on{ color:#ff7a7a; border-color:#ff7a7a80; box-shadow:0 0 10px #ff7a7a55 }
+#songGrid{flex:1; min-height:0; overflow-y:auto; padding:10px 12px; display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(210px,1fr)); gap:8px; align-content:start;
+    grid-auto-rows:min-content}
+.song{position:relative; background:#0d1526; border:1px solid var(--line); color:var(--txt);
+  border-radius:10px; padding:5px 34px 5px 8px; cursor:pointer; font-size:12px; line-height:1.25;
+    display:flex; align-items:baseline; gap:6px; min-height:30px;
+  overflow:hidden}
+.song .t{flex:1 1 auto; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden}
+.song small{flex:0 0 auto; color:#61728c; font-size:8.5px; white-space:nowrap}
+.song:hover{border-color:#3b82f6}
+.song.playing{border-color:#22c55e; color:#a9f0d4; box-shadow:0 0 0 1px #22c55e inset, 0 0 12px rgba(34,197,94,.28)}
+.song .del,.song .scr{position:absolute; background:transparent; border:0; color:#5b6b84;
+  cursor:pointer; border-radius:6px; line-height:1}
+.song .del{right:2px; top:2px; font-size:10px; padding:0 3px}
+.song .scr{right:2px; bottom:2px; font-size:10px; padding:0 3px}
+.song .del:hover{color:#ff6b6b; background:#1a1220}
+.song .scr:hover{color:#f0a13c; background:#1a1608}
+#songGrid .empty{grid-column:1/-1; color:#61728c; text-align:center; padding:26px 0; font-size:13px}
+#songGrid .songlib{grid-column:1/-1; display:flex; align-items:center; gap:8px; margin:8px 0 0;
+  padding:0 2px 5px; border-bottom:1px solid rgba(223,190,150,.18); color:#DFBE96;
+  font-size:11px; letter-spacing:.14em; cursor:pointer; user-select:none}
+#songGrid .songlib:first-child{margin-top:0}
+#songGrid .songlib span.n{color:#61728c; letter-spacing:.05em}
+#songGrid .songlib span.ar{margin-left:auto; color:#61728c; font-size:10px}
+#songGrid .songlib:hover{color:#f3d9b6}

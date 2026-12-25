@@ -1,0 +1,19 @@
+<!-- ⚙ 设置抽屉: 每个 .sect 分区一个 partial, 与 JS 模块一一对应(见各分区注释)。
+     总控: js/drawer.js(loadSettings/btnSave) · CSS: css/drawer.css -->
+<div id="drawer">
+  <div class="dhead"><span>⚙ 设置（保存后下次连线生效；音色即时生效）</span><button class="ghost" id="btnDrawerX">✕</button></div>
+  <div id="dbody">
+    <div data-include="/stage/partials/drawer/sect-session.html"></div>
+    <div data-include="/stage/partials/drawer/sect-voice.html"></div>
+    <div data-include="/stage/partials/drawer/sect-patrons.html"></div>
+    <div data-include="/stage/partials/drawer/sect-persona.html"></div>
+    <div data-include="/stage/partials/drawer/sect-llm.html"></div>
+    <div data-include="/stage/partials/drawer/sect-rtc.html"></div>
+    <div data-include="/stage/partials/drawer/sect-actions.html"></div>
+    <div data-include="/stage/partials/drawer/sect-avatars.html"></div>
+    <div data-include="/stage/partials/drawer/sect-vidu-keys.html"></div>
+    <div data-include="/stage/partials/drawer/sect-caption.html"></div>
+    <div data-include="/stage/partials/drawer/sect-danmaku.html"></div>
+    <div data-include="/stage/partials/drawer/sect-misc.html"></div>
+  </div>
+</div>

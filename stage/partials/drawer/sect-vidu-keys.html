@@ -1,0 +1,16 @@
+<!-- Vidu API Key(额度用完换号)。JS: js/settings/vidu-keys.js
+     API: GET/POST /api/vidu/keys (action=activate/delete/add) -->
+<div class="sect"><h3>Vidu API Key（额度用完换号）</h3>
+  <div class="row"><label>当前生效</label><span id="viduKeyNow" style="color:var(--dim)">—</span></div>
+  <div class="row"><label>备用列表</label>
+    <select id="s_vidu_keys"><option value="">（空 · 先「拉取」）</option></select>
+    <button id="btnKeyList" class="ghost">拉取</button></div>
+  <div class="row">
+    <button id="btnKeyUse" class="ghost">启用选中</button>
+    <button id="btnKeyDel" class="ghost">🗑 删除选中</button>
+  </div>
+  <div class="row"><label>新 Key</label><input type="password" id="s_vidu_new" placeholder="vda_…" autocomplete="off">
+    <button id="btnKeyAddUse" class="ghost">存并启用</button>
+    <button id="btnKeyAdd" class="ghost">仅存备用</button></div>
+  <div class="hint">切换后**下一次连线**生效（进行中的会话不受影响）；换完点上方「查询」验证新 key 余额。key 只存本机 config.json，页面永远只见尾 8 位。</div>
+</div>

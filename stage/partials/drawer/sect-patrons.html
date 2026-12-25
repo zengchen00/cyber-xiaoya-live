@@ -1,0 +1,11 @@
+<!-- ⭐ 专属会员(进场自动欢迎)。JS: js/settings/patrons.js
+     API: GET /api/patrons · POST /api/patrons/save · POST /api/patron/welcome -->
+<div class="sect"><h3>⭐ 专属会员（进场自动欢迎）</h3>
+  <div class="row"><input type="text" id="ptNick" placeholder="抖音昵称（要精确）" style="width:130px">
+    <input type="text" id="ptAlias" placeholder="称呼（可空）" style="width:100px">
+    <button id="btnPtAdd" class="ghost">＋ 添加</button></div>
+  <div class="row"><input type="text" id="ptNote" placeholder="备注，例：老观众，爱听老歌" style="flex:1">
+    <button id="btnPtTest" class="ghost">🔊 测试欢迎</button></div>
+  <div id="ptList" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px"></div>
+  <div class="hint">名单存 data/patrons.json；朗读器只在名单内昵称进场时通知桥（不转发全部进场）。</div>
+</div>

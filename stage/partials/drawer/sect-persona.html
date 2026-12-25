@@ -1,0 +1,10 @@
+<!-- 🎭 人设(多套并存 · personas/ 目录)。JS: js/settings/personas.js
+     API: GET /api/personas · POST /api/personas/select · POST /api/personas/save -->
+<div class="sect"><h3>🎭 人设（多套并存 · personas/ 目录）</h3>
+  <div class="row"><label>当前人设</label>
+    <select id="s_persona" style="flex:1"></select>
+    <button id="btnPersonaApply" class="ghost">应用</button>
+    <button id="btnPersonaReload" class="ghost">刷新</button></div>
+  <div class="row"><button id="btnPersonaSave" class="ghost">💾 把下面文本框保存到当前人设</button></div>
+  <div class="hint" id="personaHint">切换后下一条回复生效；对话记忆会清空。</div>
+</div>

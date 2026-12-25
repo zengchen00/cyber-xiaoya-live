@@ -1,0 +1,45 @@
+<!-- 🎬 固定编排(2026-11-01): 多组动作轮播, 走动作通道不影响放歌。
+     JS: js/choreo.js · CSS: css/choreo.css(原内联样式已收进 CSS)
+     API: GET /api/choreo · POST /api/choreo/save · /start · /stop · /run_once -->
+<div id="choreo">
+  <div class="ch-head">
+    <b class="ch-title">🎬 固定编排</b>
+    <span id="chState" class="ch-state">加载中…</span>
+    <span class="ch-sp"></span>
+    <button class="ghost" id="chStart">▶ 开始</button>
+    <button class="ghost" id="chStop">⏹ 停止</button>
+    <button class="ghost" id="chX" title="收起编排，回到动作列表">✕ 收起</button>
+  </div>
+  <div class="ch-params">
+    <label>组内 <input type="number" id="chStepGap" min="0.5" step="0.5" value="2"> 秒</label>
+    <label>组间 <input type="number" id="chGroupGap" min="1" step="1" value="15"> 秒</label>
+    <label>顺序 <select id="chOrder">
+      <option value="random">随机</option><option value="order">按顺序</option>
+    </select></label>
+  </div>
+  <div id="chGroups"></div>
+  <div class="ch-div"></div>
+
+  <div class="ch-pick">
+    <div class="ch-pick-head">
+      <b class="ch-pick-title">🎯 从现有动作挑选</b>
+      <select id="chPickSrc"></select>
+      <span class="ch-pick-lbl">加到</span>
+      <select id="chPickDst"></select>
+    </div>
+    <div class="chips" id="chPickChips"></div>
+    <div class="ch-pick-hint">
+      点一下动作 → 直接加到"加到"里选的目标；选「新组（草稿）」则追加到下方文本框。
+    </div>
+  </div>
+
+  <div class="ch-newrow">
+    <input type="text" id="chName" placeholder="新组名，例：招牌三连">
+    <button class="ghost" id="chAdd">＋ 添加组</button>
+  </div>
+  <textarea id="chSteps" placeholder="每行一条动作命令（顺序执行），例：&#10;双马尾&#10;凑近看弹幕&#10;歪头笑"></textarea>
+  <div class="ch-saverow">
+    <button class="ghost" id="chSave">💾 保存</button>
+    <span class="ch-savehint">改完记得保存；运行时按保存后的内容走</span>
+  </div>
+</div>

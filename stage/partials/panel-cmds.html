@@ -1,0 +1,48 @@
+<!-- 🕹 快捷指令面板: 动作 chip 网格 + 「🎬 编排」子页签 + 自动匹配 + 编辑模式 + 口播动作折叠区。
+     JS: js/cmds.js(网格/编辑) · cmd-data.js(数据) · random.js(🎲) · dm-auto.js(自动匹配/Top10) ·
+         choreo.js(编排子页签) · koubo.js(#kbCmdWrap 口播动作)
+     CSS: css/cmds.css + panel-common.css
+     API: POST /api/cmd · /api/act/interrupt · /api/cmd/clear · GET /api/actions/libs/... · /api/dmcmd/* -->
+<div id="cmds">
+  <div class="shead"><span>🕹 快捷指令 <span style="color:var(--dim); font-weight:400">点击 = 直发 Vidu 做动作 · 不经 LLM</span></span>
+    <button class="ghost" id="btnActStop" title="停止当前动作：清空待发队列 + type7 打断正在说的话" style="margin-right:6px">⏹ 停止动作</button>
+    <button class="ghost" id="btnCmdClear" title="只清空待发队列，不打断正在说的话" style="margin-right:6px">🧹 清空</button>
+    <span id="vipBadge" title="本场送过 &gt;99 钻的贵宾"
+          style="display:none;margin-right:6px;font-size:12px;color:#DFBE96;border:1px solid #DFBE96;border-radius:10px;padding:1px 7px"></span>
+    <button class="ghost" id="btnCmdsX">✕</button></div>
+  <div class="sbar" id="cmdsTabs" style="gap:8px">
+    <button class="ghost" id="tabCmds" style="flex:1">🕹 动作</button>
+    <button class="ghost" id="tabChoreo" style="flex:1">🎬 编排</button>
+  </div>
+  <div class="sbar" id="autoRow">
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap">
+      <input type="checkbox" id="autoMatchChk"> <span style="font-weight:600">自动匹配</span></label>
+    <select id="autoModeSel" style="display:none">
+      <option value="confirm">确认模式（T2 结果发我确认）</option>
+      <option value="auto">全自动（T2 结果直接做）</option>
+    </select>
+    <span style="color:var(--dim); font-size:12px">开=弹幕命中指令她自动做 · 关=纯手点</span>
+  </div>
+  <div class="sbar" id="cmdEditRow">
+    <button class="ghost" id="btnCmdEdit" type="button"
+            title="编辑快捷指令：拖拽排序、点 × 隐藏（只改本浏览器的面板，不动动作库）">✏️ 编辑</button>
+    <button class="ghost" id="btnCmdResetAll" type="button" title="全部恢复成出厂顺序">↺ 全部恢复</button>
+    <button class="ghost" id="btnCmdExport" type="button" title="导出自定义配置(复制到剪贴板)">⇩ 导出</button>
+    <button class="ghost" id="btnCmdImport" type="button" title="粘贴配置导入">⇧ 导入</button>
+    <span style="color:var(--dim); font-size:12px" id="cmdEditTip">关 = 点一下即发送</span>
+  </div>
+  <!-- 🎬 口播动作(koubo.js 渲染): 口播稿生成的动作描述, 默认收起 -->
+  <div id="kbCmdWrap" style="display:none">
+    <h4 id="kbCmdHead" style="cursor:pointer;user-select:none;display:flex;align-items:center;gap:6px"
+        title="点一下展开/收起（口播稿生成的动作描述，不是快捷动作）">
+      <span id="kbCmdArrow">▸</span><span>🎬 口播动作</span>
+      <span id="kbCmdHint" style="color:var(--dim);font-weight:400;font-size:11px">默认收起 · 点标题展开</span>
+    </h4>
+    <div class="chips" id="kbCmdChips" style="display:none"></div>
+  </div>
+
+  <div id="cmdGrid"></div>
+
+  <!-- 🎬 固定编排子页签(嵌套引入 → #choreo 天然在 #cmds 内部) -->
+  <div data-include="/stage/partials/panel-choreo.html"></div>
+</div>

@@ -1,0 +1,48 @@
+/* ══ 🕹 快捷指令面板: chip 网格 / 编辑模式(拖拽/隐藏/新建) / 🎲 随机表演 / 自动匹配行 ══
+   JS: js/cmds.js + js/cmd-data.js + js/random.js + js/dm-auto.js。
+   partial: partials/panel-cmds.html。 */
+/* Stage B: 自动匹配开关行 */
+#autoRow select{background:#0d1526; border:1px solid var(--line); color:var(--txt);
+  border-radius:8px; padding:6px 8px; font-size:12px; outline:none}
+#cmdGrid{flex:1; min-height:0; overflow-y:auto; padding:10px 12px}
+#cmdGrid .cgroup{margin-bottom:12px}
+#cmdGrid .cgroup h4{margin:2px 0 6px; color:var(--dim); font-size:12px; font-weight:600}
+#cmdGrid .chips{display:flex; flex-wrap:wrap; gap:6px}
+#cmdGrid button.chip{background:#0d1526; border:1px solid var(--line); color:var(--txt);
+  padding:5px 11px; border-radius:14px; cursor:pointer; font-size:13px; transition:transform .06s}
+#cmdGrid button.chip:hover{border-color:var(--acc); color:var(--acc)}
+#cmdGrid button.chip:active{transform:scale(.94)}
+#cmdGrid button.chip.sent{border-color:var(--acc); color:var(--acc); box-shadow:0 0 8px var(--acc)}
+#cmdGrid button.chip.merged{border-color:#DFBE96; color:#DFBE96; box-shadow:0 0 6px rgba(223,190,150,.55)}
+  /* 2026-10-29 点击即时状态: sending=请求中(灰蓝) / busy=已发出·等 Vidu 演(金色+呼吸小点) */
+  #cmdGrid button.chip.sending{border-color:#7f8fa6; color:#93a7c0; opacity:.85;
+    box-shadow:0 0 0 2px rgba(147,167,192,.18) inset}
+  #cmdGrid button.chip.busy{border-color:var(--acc); color:var(--acc); position:relative;
+    box-shadow:0 0 8px var(--acc)}
+  #cmdGrid button.chip.busy::after{content:""; position:absolute; right:4px; top:4px; width:5px; height:5px;
+    border-radius:50%; background:var(--acc); animation:cmdBusy 1s ease-in-out infinite}
+  @keyframes cmdBusy{0%,100%{opacity:.3}50%{opacity:1}}
+/* 🎲 拟人化「随机表演」(2026-10-16 用户点单): 组标题行里的开关 + 两个下拉 + 顶栏运行指示 */
+#cmdGrid .cgroup h4.rndh{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+#rndBtn{background:#0d1526; border:1px solid var(--line); color:var(--txt); border-radius:8px;
+  padding:2px 8px; font-size:12px; font-weight:600; cursor:pointer}
+#rndBtn:hover{border-color:var(--acc); color:var(--acc)}
+#rndBtn.on{border-color:#DFBE96; color:#DFBE96; box-shadow:0 0 8px rgba(223,190,150,.45)}
+/* ✏️ 快捷指令编辑模式(2026-10-20): 拖拽排序 / × 隐藏 / 已隐藏行可恢复 */
+#btnCmdEdit.on{border-color:#DFBE96; color:#DFBE96; box-shadow:0 0 8px rgba(223,190,150,.45)}
+#cmdGrid.editing .chipwrap{cursor:grab}
+.chipwrap{display:inline-flex; align-items:center; gap:2px; position:relative}
+.chipwrap.dragging{opacity:.35}
+.chipwrap.dropover{outline:2px dashed #DFBE96; outline-offset:1px; border-radius:8px}
+.chipdel{margin-left:-4px; background:transparent; border:0; color:#e07a7a; font-size:14px; line-height:1;
+  padding:2px 4px; cursor:pointer; opacity:.9}
+.chipdel:hover{color:#ff9b9b; text-shadow:0 0 6px rgba(224,122,122,.6)}
+.hiddenrow{opacity:.75; margin-top:4px}
+.hiddenrow .hint{color:var(--dim); font-size:12px; margin-right:4px}
+.ghostchip{opacity:.7; text-decoration:line-through}
+.chipnew{border-style:dashed; color:#DFBE96}
+.chipadded{border-color:#9ad6a0}
+button.ghost.mini{padding:1px 6px; font-size:11px; margin-left:8px}
+#rndEvery,#rndBias{background:#0d1526; border:1px solid var(--line); color:var(--txt);
+  border-radius:8px; padding:2px 4px; font-size:12px; font-weight:400}
+#rndBadge{cursor:pointer; border-color:#DFBE96 !important; color:#DFBE96}

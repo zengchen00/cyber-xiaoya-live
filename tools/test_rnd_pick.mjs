@@ -1,17 +1,20 @@
 // 🎲 拟人化「随机表演」加权抽取的离线验证(不连网/不花钱)。
-// 做法: 从 stage/index.html 里把 **真实的 CMD_GROUPS 顺序** 和 **RND 对象源码** 抽出来,
+// 做法: 从 stage/js/cmd-data.js 和 stage/js/random.js 里把 **真实的 CMD_GROUPS 顺序** 和 **RND 对象源码** 抽出来,
 //       用最小桩(stub)在本进程里跑 2 万次抽样, 检查"越靠前被选中概率越高"是否真的成立。
+//       (2026-12-25 前端拆分: 原来从 stage/index.html 单文件里抽, 现在改抽对应模块)
 // 跑法(项目根目录): node tools/test_rnd_pick.mjs
 import { readFileSync } from "fs";
 
-const PAGE = "stage/index.html";
-const html = readFileSync(PAGE, "utf8");
+const DATA = "stage/js/cmd-data.js";
+const RANDOM = "stage/js/random.js";
+const dataSrc = readFileSync(DATA, "utf8");
+const rndFile = readFileSync(RANDOM, "utf8");
 
 // ⚠️ 页面源码是 CRLF 换行 → 正则必须用 \r?\n 容错, 否则锚点匹配不到(踩过一次)
-const groupsSrc = html.match(/const CMD_GROUPS = (\[[\s\S]*?\r?\n\])\s*;/);
-const rndSrc = html.match(/const RND = (\{[\s\S]*?\r?\n\})\s*;\s*\r?\nRND\.load\(\);/);
+const groupsSrc = dataSrc.match(/export const CMD_GROUPS = (\[[\s\S]*?\r?\n\])\s*;/);
+const rndSrc = rndFile.match(/export const RND = (\{[\s\S]*?\r?\n\})\s*;/);
 if (!groupsSrc || !rndSrc) {
-  console.error("✗ 没能从页面里抽出 CMD_GROUPS / RND —— 源码结构变了, 请更新本测试的匹配式");
+  console.error("✗ 没能从模块里抽出 CMD_GROUPS / RND —— 源码结构变了, 请更新本测试的匹配式");
   process.exit(1);
 }
 

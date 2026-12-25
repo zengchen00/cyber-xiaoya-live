@@ -1,0 +1,11 @@
+<!-- 资产库(形象 · Vidu 平台)。JS: js/settings/avatars.js
+     API: GET /api/avatars · POST /api/avatars/upload · /api/avatars/use · /api/avatars/delete -->
+<div class="sect"><h3>资产库（形象 · Vidu 平台）</h3>
+  <div class="row">
+    <button id="btnAvList" class="ghost">🔄 拉取账号资产</button>
+    <input type="file" id="avFile" accept="image/png,image/jpeg,image/webp" style="display:none">
+    <button id="btnAvUpload" class="ghost">⬆ 传图建形象</button>
+  </div>
+  <div id="avList" style="display:flex; flex-direction:column; gap:6px; max-height:230px; overflow-y:auto"></div>
+  <div class="hint">资产 = 上传图片在 Vidu 平台注册的形象，跨会话复用（图片建的资产平台 90 天后自动删）。点「启用」后**下次连线**生效；名称旁 ● = 当前正在用。</div>
+</div>

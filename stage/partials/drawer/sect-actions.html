@@ -1,0 +1,12 @@
+<!-- 动作库(运行时动作匹配): 启用/选库/建库/加动作。JS: js/settings/action-libs.js
+     API: GET/POST /api/actions/libs · GET/POST /api/actions/libs/{id}/actions -->
+<div class="sect"><h3>动作库（运行时动作匹配）</h3>
+  <div class="row"><label>启用</label><input type="checkbox" id="s_act_en" class="chk"></div>
+  <div class="row"><label>动作库</label><select id="s_act_lib"><option value="0">0 = 平台默认库</option></select>
+    <button id="btnActRefresh" class="ghost">刷新</button></div>
+  <div class="row"><label>新建库</label><input type="text" id="s_act_libname" placeholder="库名 1~50 字">
+    <button id="btnActNew">创建</button></div>
+  <div class="row"><label>加动作</label><input type="text" id="s_act_aname" placeholder="动作名 1~20 字" style="flex:.5">
+    <input type="text" id="s_act_adesc" placeholder="动作描述 5~500 字，如：双手向镜头挥手打招呼">
+    <button id="btnActAdd">添加</button></div>
+</div>

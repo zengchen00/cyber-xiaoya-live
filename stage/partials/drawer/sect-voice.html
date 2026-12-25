@@ -1,0 +1,12 @@
+<!-- 声音设置(本机 OmniVoice): 音色预设/试听/喂流帧长。JS: js/voice.js
+     API: GET /api/tts/voices · POST /api/tts/voice · POST /api/tts/preview
+     注: 拆分时把这里与音色面板重复的 id="btnVoiceRefresh" 改名为 btnVoiceRefreshDrawer(原版抽屉里这颗按钮从未被绑定) -->
+<div class="sect"><h3>声音（本机 OmniVoice）</h3>
+  <div class="row"><label>音色预设</label><select id="s_voice"></select>
+    <button id="btnVoiceRefreshDrawer" class="ghost">刷新</button>
+    <button id="btnPreview" class="ghost">▶ 试听</button></div>
+  <div class="row"><label>试听文本</label><input type="text" id="s_prevtxt" data-auto="1" value="你好呀，这是我的声音，今天也要开心哦。"></div>
+  <div class="row"><label>喂流帧长(ms)</label><input type="number" id="s_chunk" min="20" max="1000" step="20">
+    <label>输出按句 type10</label><input type="checkbox" id="s_persent" class="chk"></div>
+  <div class="hint">音色库目录（与语音桥同源，design.json / ref_audio+omnivoice.txt）见 config.json 的 tts.voices_dir。</div>
+</div>
