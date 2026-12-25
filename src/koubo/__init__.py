@@ -1,5 +1,7 @@
 """口播工作台: 长文切分 → 分段 TTS(OmniVoice) → 顺序喂给组件版数字人。
 
+纯文本切分逻辑在 text.py; 本文件保留路由/状态/TTS/连播。
+
 与直播链路共用同一个 bridge/engine: 只是把"一句一句说话"变成"一段一段点播"。
 """
 from __future__ import annotations
@@ -14,14 +16,16 @@ import wave
 import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
 
-from . import config
-from .tts import audio as tts_audio
-from .tts import provider_name as tts_provider
-from .tts import voices as tts_voices
+from .. import config
+from ..tts import audio as tts_audio
+from ..tts import provider_name as tts_provider
+from ..tts import voices as tts_voices
+from .text import _renumber, _safe_spans, split_text
+from .models import (MergeBody, PlayBody, SegBody, SplitBody, SplitSegBody,
+                     TakeBody, TtsAllBody)
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 STORE = ROOT / "koubo" / "project.json"
 # 2026-10-29: 口播合成产物单独放 koubo/audio —— 原来写进 audio/ 会让"本地点播目录"
 # 冒出 26 个 koubo_s*.wav, 混在歌单里很难找歌。
@@ -34,16 +38,6 @@ _PLAY_TASK: asyncio.Task | None = None
 _TTS_TASK: asyncio.Task | None = None
 _TTS_JOB: dict = {"running": False, "done": 0, "total": 0, "idx": None, "stop": False, "error": None}
 
-# URL / 邮箱 / 版本号 / 时间 / 小数 / 百分数 / 英文单词 —— 这些原子不能被切断
-_PROTECT = re.compile(
-    r"(https?://[^\s，。；！？、）】」』\"']+"
-    r"|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
-    r"|\d{1,2}:\d{2}(?::\d{2})?"
-    r"|v?\d+\.\d+(?:\.\d+)*%?"
-    r"|\d+(?:,\d{3})*(?:\.\d+)?%?"
-    r"|[A-Za-z][A-Za-z0-9'._+\-/]*"
-    r")"
-)
 
 
 def init(engine) -> None:
@@ -76,107 +70,6 @@ def _segment(i: int) -> dict:
     return {"id": f"s{i:02d}", "text": "", "takes": [], "selected": None,
             "action": "", "status": ""}
 
-
-# ── 切分 ─────────────────────────────────────────────────────────────────────
-def _safe_spans(s: str) -> list[tuple[int, int]]:
-    return [(m.start(), m.end()) for m in _PROTECT.finditer(s)]
-
-
-def _inside(spans, pos: int) -> bool:
-    return any(a < pos < b for a, b in spans)
-
-
-_CLAUSE_PUNCT = "。！？!?；;，,、：:"
-
-
-def _clauses(text: str) -> list[str]:
-    """按标点切成最小语义单元（保留标点）；URL/英文/数字内部不切。"""
-    spans = _safe_spans(text)
-    out, start = [], 0
-    for i, ch in enumerate(text):
-        if ch in _CLAUSE_PUNCT and not _inside(spans, i + 1):
-            piece = text[start:i + 1].strip()
-            if piece:
-                out.append(piece)
-            start = i + 1
-    tail = text[start:].strip()
-    if tail:
-        out.append(tail)
-    return out
-
-
-def _split_long(sent: str, max_chars: int) -> list[str]:
-    """只处理“单句本身超过软上限”的极端情况：仍优先标点，最后才按 token 边界硬切。"""
-    spans = _safe_spans(sent)
-    out = []
-    while len(sent) > max_chars:
-        window = sent[: max_chars + 1]
-        cut = -1
-        for i in range(len(window) - 1, max(0, int(max_chars * 0.5)), -1):
-            if window[i] in _CLAUSE_PUNCT and not _inside(spans, i + 1):
-                cut = i + 1
-                break
-        if cut < 0:
-            cut = max_chars
-            while cut > max_chars * 0.6 and _inside(spans, cut):
-                cut -= 1
-            if cut <= max_chars * 0.6:
-                for a, b in spans:
-                    if a < max_chars < b:
-                        cut = b
-                        break
-        out.append(sent[:cut].strip())
-        sent = sent[cut:].strip()
-        spans = _safe_spans(sent)
-    if sent:
-        out.append(sent)
-    return out
-
-
-def split_text(text: str, max_chars: int) -> list[str]:
-    """标点优先的切分：字数只是“软目标”，默认允许超 25%，绝不为了凑字数把句子拦腰切断。"""
-    text = (text or "").replace("\r\n", "\n").strip()
-    if not text:
-        return []
-    max_chars = max(20, int(max_chars))
-    soft = int(max_chars * 1.35)
-
-    segs, buf = [], ""
-    for c in _clauses(text):
-        if not buf:
-            buf = c
-            continue
-        if len(buf) + len(c) <= soft:
-            buf += c
-        else:
-            segs.append(buf)
-            buf = c
-    if buf:
-        segs.append(buf)
-
-    out = []
-    for s in segs:
-        s = s.strip()
-        if not s:
-            continue
-        if len(s) <= max(int(max_chars * 1.5), max_chars):
-            out.append(s)
-        else:
-            out.extend(x for x in _split_long(s, max_chars) if x)
-    # 尾段过短就并入上一段（宁可略超，也不要留一个语气不完整的尾巴）
-    if len(out) >= 2 and len(out[-1]) < max(10, max_chars // 4):
-        out[-2] += out[-1]
-        out.pop()
-    return out
-
-
-def _renumber(st: dict) -> None:
-    for i, seg in enumerate(st["segments"], 1):
-        old = seg["id"]
-        seg["id"] = f"s{i:02d}"
-        if old != seg["id"]:
-            for t in seg.get("takes") or []:
-                t["file"] = t.get("file", "")
 
 
 # ── TTS ──────────────────────────────────────────────────────────────────────
@@ -254,39 +147,6 @@ async def _gen_action(text: str) -> str:
 
 
 # ── API ─────────────────────────────────────────────────────────────────────
-class SplitBody(BaseModel):
-    text: str | None = None
-    max_chars: int | None = None
-
-
-class SegBody(BaseModel):
-    id: str
-    text: str | None = None
-
-
-class MergeBody(BaseModel):
-    ids: list[str]
-
-
-class SplitSegBody(BaseModel):
-    id: str
-    pos: int
-
-
-class TakeBody(BaseModel):
-    id: str
-    take: int
-
-
-class PlayBody(BaseModel):
-    id: str | None = None
-    gap: float = 0.0
-
-
-class TtsAllBody(BaseModel):
-    only_missing: bool = True
-
-
 @router.get("/api/koubo/state")
 async def kb_state():
     st = load()
@@ -616,6 +476,5 @@ async def kb_audio(name: str):
     if not p.is_file():
         raise HTTPException(404, "not found")
     return FileResponse(p, media_type="audio/wav")
-
 
 

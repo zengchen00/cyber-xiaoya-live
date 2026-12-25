@@ -6,7 +6,8 @@
 ## 1. 文件组织
 
 - **一个类一个文件**，文件名用蛇形命名并与类名对应（`VipRegistry` → `vip_registry.py`）。
-  例外：紧耦合的领域 mixin 允许各自成文件后由 `core.Engine` 组合（见 §2）。
+  例外：紧耦合的领域 mixin 允许各自成文件后由核心类组合（见 §2）；
+  Pydantic 请求体模型可按域聚合在 `models.py`（如 `src/koubo/models.py`）。
 - **单文件 ≤ 500 行**（软上限）。超过就按职责拆：路由拆 `APIRouter`、逻辑拆 service/mixin。
   纯数据/词表 JSON 不受此限。
 - 模块必须有 docstring：一句话说清职责，关键约束（时序、事故背景）写在里面。
@@ -16,6 +17,10 @@
     独立逻辑抽 service（`transcript.py` / `action_blocklist.py` / `vip_registry.py`）。
   - `src/api/` —— FastAPI 路由，按领域一个 `APIRouter` 文件；`bridge.py` 只做装配
     （日志落盘 → Engine 实例化 → 路由挂载 → 后台循环），初始化顺序不得调换。
+  - `src/dm_router/` —— 弹幕→指令路由。`__init__.py` 保留单例与模块级直通
+    （桥以 `dm_router.xxx` 调用）；matching/compiler/pipeline/queue 四个 mixin + constants。
+  - `src/koubo/` —— 口播工作台。`__init__.py` 路由/状态/TTS/连播，`text.py` 纯切分，
+    `models.py` 请求体。
   - `src/tts/`、`src/vidu/` —— 供应商适配器，一个供应商一个文件。
 - 定位项目资源（tools/data/audio/logs/recordings）一律用 `src.engine.helpers.PROJECT_ROOT`，
   **禁止**各自写 `__file__` 相对路径（文件移动层级时会指错，拆分时已踩过一次）。
