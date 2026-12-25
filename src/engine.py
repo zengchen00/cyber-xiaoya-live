@@ -347,7 +347,7 @@ class Engine:
             vconf = conf.get("vidu") or {}
             sig = signaling.ComponentSignaling(vconf.get("host", "api.vidu.cn"), self.live_id,
                                                vconf.get("ws_path", ""),
-                                               api_key=vconf.get("api_key"))
+                                               api_key=vu.effective_key())
             await sig.connect()
             self.tr_add("sys", "WS 已连接, 发送 conn_init…")
             await sig.conn_init(retries=15, interval=2.0)
@@ -468,9 +468,10 @@ class Engine:
         self._ws_reconnects += 1
         vconf = appconf.load().get("vidu") or {}
         try:
+            vu.configure(vconf)   # 与 start() 一致: key 解析走 config → key_env → VIDU_API_KEY
             new = signaling.ComponentSignaling(
                 vconf.get("host", "api.vidu.cn"), self.live_id, vconf.get("ws_path", ""),
-                api_key=vconf.get("api_key"))
+                api_key=vu.effective_key())
             await new.connect()
             await new.conn_init(retries=6, interval=1.5)
         except Exception as e:                  # noqa: BLE001

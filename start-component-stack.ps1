@@ -1,13 +1,14 @@
 ﻿# ============================================================
-#  一键拉起：组件版数字人桥(8795) + 弹幕采集转发(reader) + OmniVoice(9877) + 打开舞台页
+#  一键拉起：组件版数字人桥(8795) + 弹幕采集转发(reader) + OmniVoice(9877)
 #  ------------------------------------------------------------
 #  用法： 双击同目录 启动-组件版全链路.cmd     （或）
 #         powershell -NoProfile -ExecutionPolicy Bypass -File start-component-stack.ps1
-#  参数：  -NoBrowser   只起服务不开浏览器
+#  参数：  -Browser     服务就绪后顺便打开舞台页(默认不开, 自己开)
+#          -NoBrowser   兼容旧用法(现在默认就不开浏览器)
 #          -Restart     强制重启桥（用于"改了代码没生效"）
 #  注意：  本文件必须保存为 UTF-8 with BOM，否则 PowerShell 5.1 中文会乱码
 # ============================================================
-param([switch]$NoBrowser, [switch]$Restart)
+param([switch]$NoBrowser, [switch]$Restart, [switch]$Browser)
 
 $ErrorActionPreference = 'Continue'
 
@@ -200,10 +201,10 @@ if ($rd.Count -gt 0) {
     else { Say "        ⚠ 没起来，手动跑 $DanmakuRoot\启动-弹幕朗读全链路.cmd 看看" Red }
 }
 
-# ── [4/4] 打开舞台页 ──────────────────────────────────────────
+# ── [4/4] 舞台页(默认不自动开, 2026-12-25 用户要求; -Browser 才开) ──
 Say ''; Say '  [4/4] 舞台页' Cyan
-if ($NoBrowser) { Say "        （-NoBrowser）$StageUrl" DarkGray }
-else { Start-Process $StageUrl; Say "        ✅ 已打开 $StageUrl" Green }
+if ($Browser -and -not $NoBrowser) { Start-Process $StageUrl; Say "        ✅ 已打开 $StageUrl" Green }
+else { Say "        自己开: $StageUrl" DarkGray }
 
 # ── 汇总 ──────────────────────────────────────────────────────
 Say ''; Rule

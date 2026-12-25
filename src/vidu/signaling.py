@@ -95,6 +95,9 @@ class ComponentSignaling:
     # ---------- 建连 / 初始化 ----------
 
     async def connect(self) -> None:
+        if not self.api_key:
+            # 空 key 时握手不带鉴权头, 服务端只会回裸 401 —— 提前给出与 REST 一致的明确报错
+            raise RuntimeError("Vidu key 未配置: 环境变量 VIDU_API_KEY(或 vidu.key_env 指定变量)")
         path = self.ws_path.format(live_id=self.live_id)
         url = f"wss://{self.host}{path}?conn_id={self.conn_id}"
         headers = {"Authorization": f"Token {self.api_key}"} if self.api_key else {}

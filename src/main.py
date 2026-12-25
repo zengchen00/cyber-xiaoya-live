@@ -1,7 +1,8 @@
-r"""启动器: 起 uvicorn(默认 127.0.0.1:8795) + 自动开浏览器。
+r"""启动器: 起 uvicorn(默认 127.0.0.1:8795)。默认不自动开浏览器(2026-12-25 用户要求),
+需要自动开时加 --browser。
 
 用法(见根目录 启动-组件版DEV.cmd, 在项目根目录):
-  .venv\Scripts\python.exe -m src.main [--port 8795] [--host 127.0.0.1] [--no-browser]
+  .venv\Scripts\python.exe -m src.main [--port 8795] [--host 127.0.0.1] [--browser]
 """
 from __future__ import annotations
 
@@ -23,11 +24,36 @@ if __package__ in (None, ""):
     os.chdir(_ROOT)
 
 
+def _open_browser_when_ready(url: str, host: str, port: int, timeout_s: float = 60.0) -> None:
+    """等桥真正可访问再开浏览器(2026-12-25 用户反馈: 原来固定 1.2s 就弹页面,
+    而桥导入要好几秒, 弹出来的是"无法连接")。轮询 /api/health, 通了才弹;
+    超时兜底仍弹一次。本地探测不走系统代理。"""
+    import socket
+    import urllib.request
+    probe = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection((probe, port), timeout=0.5):
+                pass
+            with opener.open(f"http://{probe}:{port}/api/health", timeout=2) as r:
+                if getattr(r, "status", 200) == 200:
+                    break
+        except Exception:                                      # noqa: BLE001
+            pass
+        time.sleep(0.3)
+    webbrowser.open(url)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Vidu S2 组件版数字人 · 桥")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=0)
-    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--browser", action="store_true",
+                    help="就绪后自动打开舞台页(默认不开, 自己开)")
+    # 兼容旧脚本(start-component-stack.ps1 等)仍传 --no-browser: 现在默认就不开, 此开关为空操作
+    ap.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
 
     from . import config as appconf
@@ -38,7 +64,7 @@ def main() -> int:
     print()
     print("  Vidu S2 组件版数字人(源码 DEV)")
     print(f"  → {url}")
-    print(f"  会话端点: https://{(conf.get('vidu') or {}).get('host')}  (组件版 /live/s_avatar/component)")
+    print(f"  会话端点: https://{(conf.get('vidu') or {}).get('host') or 'api.vidu.cn'}  (组件版 /live/s_avatar/component)")
     print(f"  LLM    : {(conf.get('llm') or {}).get('base_url')}  {(conf.get('llm') or {}).get('model')}")
     tts_conf = conf.get("tts") or {}
     _prov = str(tts_conf.get("provider") or "omnivoice").strip().lower()
@@ -57,8 +83,9 @@ def main() -> int:
         print(f"  TTS    : {tts_conf.get('omnivoice_base')}  音色={tts_conf.get('voice')}")
     print()
 
-    if not args.no_browser:
-        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    if args.browser and not args.no_browser:
+        threading.Thread(target=_open_browser_when_ready,
+                         args=(url, args.host, port), daemon=True).start()
 
     import uvicorn
     from .bridge import app
